@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HeroGame</title>
+  <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <style>
+    [x-cloak] { display: none !important; }
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: #f3ead7;
+      font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+      background:
+        radial-gradient(680px 320px at 100% -10%, #3a2a22 0%, transparent 55%),
+        #12100e;
+    }
+    .pagina {
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 1.25rem 1.1rem 3rem;
+    }
+    .ouro {
+      font-variant-numeric: tabular-nums;
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #e6b15a;
+      white-space: nowrap;
+    }
+    .barras {
+      display: grid;
+      gap: 0.55rem;
+      margin: 0.9rem 0 1.1rem;
+    }
+    .barra-legenda {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.75rem;
+      font-size: 0.82rem;
+      color: #cbbba6;
+      font-variant-numeric: tabular-nums;
+    }
+    .barra {
+      margin-top: 0.22rem;
+      height: 8px;
+      border-radius: 99px;
+      background: #3a3228;
+      overflow: hidden;
+    }
+    .barra > span {
+      display: block;
+      height: 100%;
+      border-radius: inherit;
+    }
+    .barra.pv > span { background: #d4533c; }
+    .barra.stamina > span { background: #6fbf86; }
+    .barra.xp > span { background: #7f9ed6; }
+    .barra.espera > span { background: #e6b15a; }
+    .cartao {
+      background: #1c1814;
+      border: 1px solid #3a3228;
+      border-radius: 14px;
+      padding: 0.9rem;
+      margin-top: 0.8rem;
+    }
+    .atributos {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1.15fr auto;
+      gap: 0.6rem;
+      margin-top: 0.9rem;
+    }
+    .nivel {
+      margin: 0.2rem 0 0;
+      color: #b3a48e;
+      font-size: 0.95rem;
+    }
+    .treino {
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+      padding: 0.75rem 0;
+    }
+    .treino-linha {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.85rem;
+    }
+    .treino + .treino { border-top: 1px solid #2c261f; }
+    .treino .nome-treino { font-weight: 650; }
+    .treino .efeito {
+      margin-top: 0.1rem;
+      color: #a89880;
+      font-size: 0.72rem;
+      line-height: 1.3;
+      opacity: 0.6;
+    }
+    .treino .meta {
+      margin-top: 0.12rem;
+      color: #b3a48e;
+      font-size: 0.85rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .treino button { flex: 0 0 auto; }
+    .atributo {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      text-align: center;
+      background: #231e18;
+      border: 1px solid #3a3228;
+      border-radius: 12px;
+      padding: 0.75rem 0.45rem 0.65rem;
+    }
+    .pools { gap: 0.7rem; }
+    .mod {
+      font-variant-numeric: tabular-nums;
+      font-size: 1.7rem;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      line-height: 1;
+    }
+    .mod.hp {
+      font-size: 1.15rem;
+      letter-spacing: -0.03em;
+      white-space: nowrap;
+    }
+    .rotulo {
+      margin-top: 0.28rem;
+      color: #b3a48e;
+      font-size: 0.72rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    .atributo .barra { margin-top: 0.35rem; }
+    button, input {
+      font: inherit;
+      color: inherit;
+    }
+    button {
+      border: 1px solid #4a3e32;
+      background: #2a241c;
+      border-radius: 10px;
+      padding: 0.55rem 0.7rem;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { background: #342c22; }
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    button:focus-visible, input:focus-visible {
+      outline: 2px solid #e6b15a;
+      outline-offset: 2px;
+    }
+    button.largo { width: 100%; margin-top: 0.55rem; }
+    .accoes {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 0.6rem;
+    }
+    button.lutar {
+      background: #6e2a22;
+      border-color: #8a4036;
+      color: #f8e6df;
+      font-weight: 700;
+      padding: 0.8rem 0.7rem;
+    }
+    button.lutar:hover:not(:disabled) { background: #7d332a; }
+    .aviso {
+      margin: 0 0 0.8rem;
+      color: #f0a090;
+    }
+    .erro {
+      margin: 0 0 0.8rem;
+      color: #f0c14a;
+    }
+    .linha {
+      margin: 0;
+      padding: 0.28rem 0;
+      line-height: 1.35;
+      color: #cbbba6;
+    }
+    .linha.tu { color: #f3ead7; }
+    .linha.inimigo { color: #e7c7b0; }
+    .linha.vitoria { color: #b6d7a8; }
+    .linha.derrota { color: #f0a090; }
+    .linha.empate { color: #e6d7a8; }
+    .linha.nivel { color: #f0d48a; }
+    .notas { margin: 0; padding: 0; list-style: none; }
+    .notas li {
+      padding: 0.28rem 0;
+      color: #cbbba6;
+      border-top: 1px solid #2c261f;
+    }
+    .notas li:first-child { border-top: 0; }
+    .criar label {
+      display: block;
+      margin-bottom: 0.45rem;
+      color: #cbbba6;
+    }
+    .criar input {
+      width: 100%;
+      background: #231e18;
+      border: 1px solid #4a3e32;
+      border-radius: 10px;
+      padding: 0.7rem 0.75rem;
+    }
+    button.principal {
+      margin-top: 0.7rem;
+      background: #6e2a22;
+      border-color: #8a4036;
+      color: #f8e6df;
+      font-weight: 700;
+      padding: 0.75rem 0.8rem;
+    }
+    button.texto {
+      margin-top: 1.2rem;
+      background: transparent;
+      border-color: transparent;
+      color: #8d8070;
+      padding: 0.3rem 0;
+    }
+    .sec-titulo {
+      margin: 0 0 0.45rem;
+      font-size: 0.78rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #b3a48e;
+    }
+    .vazio { margin: 0; color: #8d8070; }
+    @media (max-width: 560px) {
+      .mod.hp { font-size: 0.95rem; }
+    }
+  </style>
+  <script>
+    function jogo() {
+      return {
+        pronto: false,
+        heroi: null,
+        nome: "",
+        erro: "",
+        pendente: false,
+        ultimoPedido: 0,
+        agora: Date.now() / 1000,
+        desvio: 0,
+        async init() {
+          await this.atualizar();
+          this.pronto = true;
+          setInterval(() => this.tick(), 200);
+        },
+        tick() {
+          this.agora = Date.now() / 1000 + this.desvio;
+          const h = this.heroi;
+          if (!h || !h.ocupado_tipo) return;
+          const semLimite = h.ocupado_tipo === "treino" && !h.ocupado_total;
+          const semStamina = h.ocupado_tipo === "treino" && this.staminaAtual() <= 0;
+          if (semLimite) {
+            if (!semStamina) return;
+          } else if (this.agora < h.ocupado_ate && !semStamina) return;
+          if (Date.now() - this.ultimoPedido < 800) return;
+          this.ultimoPedido = Date.now();
+          this.atualizar();
+        },
+        aplicar(data) {
+          this.heroi = data.heroi;
+          this.erro = data.erro || "";
+          if (typeof data.agora === "number") this.desvio = data.agora - Date.now() / 1000;
+        },
+        async atualizar() {
+          if (this.pendente) return;
+          this.pendente = true;
+          this.ultimoPedido = Date.now();
+          try {
+            const res = await fetch("/api/estado");
+            this.aplicar(await res.json());
+          } catch (e) {
+            this.erro = "Não consegui falar com o servidor.";
+          } finally {
+            this.pendente = false;
+          }
+        },
+        async accao(url, body) {
+          if (this.pendente) return;
+          this.pendente = true;
+          this.erro = "";
+          try {
+            const res = await fetch(url, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(body || {}),
+            });
+            this.aplicar(await res.json());
+          } catch (e) {
+            this.erro = "Não consegui falar com o servidor.";
+          } finally {
+            this.pendente = false;
+          }
+        },
+        criar() { return this.accao("/api/criar", { nome: this.nome }); },
+        treinar(id) { return this.accao("/api/treinar", { treino: id }); },
+        cancelar() { return this.accao("/api/cancelar"); },
+        lutar() { return this.accao("/api/lutar"); },
+        descansar() { return this.accao("/api/descansar"); },
+        reiniciar() {
+          if (!confirm("Abandonas este herói e começas do zero?")) return;
+          return this.accao("/api/reiniciar");
+        },
+        porTexto(el, texto) {
+          if (el.textContent !== texto) el.textContent = texto;
+        },
+        pct(atual, max) {
+          if (!max) return 0;
+          return Math.max(0, Math.min(100, (atual / max) * 100));
+        },
+        falta() {
+          if (!this.heroi || !this.heroi.ocupado_tipo) return 0;
+          return Math.max(0, this.heroi.ocupado_ate - this.agora);
+        },
+        pctEspera() {
+          const h = this.heroi;
+          if (!h || !h.ocupado_total) return 0;
+          return this.pct(h.ocupado_total - this.falta(), h.ocupado_total);
+        },
+        textoNumero(n) {
+          return String(Math.floor(Number(n)));
+        },
+        textoTempo(segundos) {
+          const s = Math.max(0, Math.ceil(segundos));
+          return s + "s";
+        },
+        emTreino(id) {
+          const h = this.heroi;
+          return !!h && h.ocupado_tipo === "treino" && h.ocupado_alvo === id;
+        },
+        textoDescanso() {
+          if (this.heroi && this.heroi.ocupado_tipo === "descanso") {
+            return "A descansar " + this.textoTempo(this.falta());
+          }
+          return "Descansar";
+        },
+        staminaAtual() {
+          const h = this.heroi;
+          if (!h) return 0;
+          const extra = (h.stamina_regen || 0) * Math.max(0, this.agora - h.stamina_em);
+          return Math.max(0, Math.min(h.stamina_max, h.stamina + extra));
+        },
+        textoStamina() {
+          const h = this.heroi;
+          return Math.floor(this.staminaAtual()) + " / " + Math.floor(h.stamina_max);
+        },
+        podeTreinar(custo) {
+          const h = this.heroi;
+          return !!h && !h.ocupado_tipo && this.staminaAtual() > 0;
+        },
+      };
+    }
+  </script>
+</head>
+<body>
+  <div class="pagina" x-data="jogo()" x-init="init()" x-cloak>
+    <p class="erro" x-show="erro" x-text="erro"></p>
+
+    <form class="cartao criar" x-show="pronto && !heroi" @submit.prevent="criar()">
+      <label for="nome">Como te chamas?</label>
+      <input id="nome" x-model="nome" maxlength="24" autocomplete="off" required>
+      <button class="principal largo" type="submit">Começar</button>
+    </form>
+
+    <div x-show="heroi">
+      <template x-if="heroi">
+        <div>
+          <div class="cartao" x-show="heroi.ocupado_tipo === 'descanso'">
+            <div class="barra-legenda">
+              <span>A descansar</span>
+              <span x-effect="porTexto($el, textoTempo(falta()))"></span>
+            </div>
+            <div class="barra espera"><span :style="'width:' + pctEspera() + '%'"></span></div>
+          </div>
+
+          <div class="atributos">
+            <template x-for="atributo in heroi.atributos" :key="atributo.id">
+              <div class="atributo">
+                <div class="mod" x-text="textoNumero(atributo.valor)"></div>
+                <div class="rotulo" x-text="atributo.nome"></div>
+              </div>
+            </template>
+            <div class="atributo pools">
+              <div>
+                <div class="mod hp" x-text="textoNumero(heroi.pv) + '/' + textoNumero(heroi.pv_max) + ' HP'"></div>
+                <div class="barra pv"><span :style="'width:' + pct(heroi.pv, heroi.pv_max) + '%'"></span></div>
+              </div>
+              <div>
+                <div class="mod hp" x-effect="porTexto($el, textoStamina().replace(' / ', '/') + ' ⚡')"></div>
+                <div class="barra stamina"><span :style="'width:' + pct(staminaAtual(), heroi.stamina_max) + '%'"></span></div>
+              </div>
+            </div>
+            <div class="atributo ouro" x-text="heroi.ouro + ' 💰'"></div>
+          </div>
+
+          <p class="aviso" x-show="heroi.pv <= 0 && !heroi.ocupado_tipo">Estás inconsciente. Descansa para voltar a lutar.</p>
+
+          <section class="cartao">
+            <h2 class="sec-titulo">Treinos</h2>
+            <template x-for="treino in heroi.treinos" :key="treino.id">
+              <div class="treino">
+                <div class="treino-linha">
+                  <div>
+                    <div class="nome-treino" x-text="treino.nome"></div>
+                    <div class="efeito" x-text="treino.ritmo"></div>
+                    <div class="meta" x-show="emTreino(treino.id) && heroi.ocupado_total" x-effect="porTexto($el, textoTempo(falta()) + ' restantes')"></div>
+                  </div>
+                  <button type="button" @click="emTreino(treino.id) ? cancelar() : treinar(treino.id)" :disabled="emTreino(treino.id) ? false : !podeTreinar(treino.custo)" x-text="emTreino(treino.id) ? 'Cancelar' : 'Treinar'"></button>
+                </div>
+                <div class="barra espera" x-show="heroi.ocupado_tipo === 'treino' && heroi.ocupado_alvo === treino.id && heroi.ocupado_total">
+                  <span :style="'width:' + pctEspera() + '%'"></span>
+                </div>
+              </div>
+            </template>
+          </section>
+
+          <div class="accoes" style="margin-top: 0.8rem">
+            <button class="lutar" type="button" @click="lutar()" :disabled="!heroi.pode_lutar">Lutar</button>
+            <button type="button" @click="descansar()" :disabled="!heroi.pode_descansar" x-text="textoDescanso()"></button>
+          </div>
+
+          <section class="cartao" x-show="heroi.combate.length">
+            <h2 class="sec-titulo">Última luta</h2>
+            <template x-for="(linha, i) in heroi.combate" :key="i">
+              <p class="linha" :class="linha.tipo" x-text="linha.texto"></p>
+            </template>
+          </section>
+
+          <section class="cartao">
+            <h2 class="sec-titulo">Registo</h2>
+            <p class="vazio" x-show="!heroi.notas.length">Ainda não há nada.</p>
+            <ul class="notas" x-show="heroi.notas.length">
+              <template x-for="(nota, i) in heroi.notas" :key="i">
+                <li x-text="nota"></li>
+              </template>
+            </ul>
+          </section>
+
+          <button class="texto" type="button" @click="reiniciar()">Novo herói</button>
+        </div>
+      </template>
+    </div>
+  </div>
+</body>
+</html>

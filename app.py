@@ -1,0 +1,802 @@
+# Correr: python app.py  →  http://127.0.0.1:5070
+"""Herói persistente. Treinas atributos, descansas e lutas contra outros.
+
+A luta resolve-se na hora com um d20, no estilo de D&D.
+O treino e o descanso demoram tempo real e acabam mesmo com o separador fechado.
+
+O equilíbrio está nas constantes abaixo.
+"""
+
+import json
+import os
+import random
+import re
+import sqlite3
+import threading
+import time
+
+from flask import Flask, jsonify, render_template, request
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.path.join(BASE, "herogame.db")
+LOCK = threading.Lock()
+
+# --- equilíbrio (é só mudar aqui) ---
+TREINO_SEGUNDOS = 30.0
+DESCANSO_SEGUNDOS = 15.0
+ATRIBUTO_INICIAL = 10
+DANO_INICIAL = 5
+OURO_INICIAL = 0
+MAX_RONDAS = 20
+# A barra base enche em 6 minutos. Não recupera enquanto treinas.
+# O cardio sobe este máximo; a velocidade de recuperação fica na mesma.
+STAMINA_MAX = 100.0
+STAMINA_POR_SEGUNDO = STAMINA_MAX / 360.0
+
+# O treino não tem prazo: corre até a stamina chegar a zero, ou até ser cancelado.
+# `por_segundo` é o ganho real. `gasto` é a stamina gasta por segundo.
+# `ganhos` e `segundos` só servem para um treino antigo que ainda esteja a decorrer.
+TREINOS = (
+    {
+        "id": "powerlifting",
+        "nome": "Powerlifting",
+        "efeito": "+1 Força e +1 Agilidade",
+        "custo": 60.0,
+        "segundos": 45.0,
+        "gasto": 60.0 / 45.0,
+        "ganhos": {"forca": 1, "destreza": 1},
+        "por_segundo": {"forca": 0.025, "constituicao": 0.015},
+    },
+    {
+        "id": "musculacao",
+        "nome": "Musculação",
+        "efeito": "+1 Força e +1 Defesa",
+        "custo": 60.0,
+        "segundos": 45.0,
+        "gasto": 60.0 / 45.0,
+        "ganhos": {"forca": 1, "constituicao": 1},
+        "por_segundo": {"forca": 0.02, "constituicao": 0.02},
+    },
+    {
+        "id": "pliometria",
+        "nome": "Pliometria",
+        "efeito": "+1 Agilidade",
+        "custo": 40.0,
+        "segundos": 30.0,
+        "gasto": 40.0 / 30.0,
+        "ganhos": {"destreza": 1},
+        "por_segundo": {"destreza": 0.03, "stamina_max": 0.005},
+    },
+    {
+        "id": "sparring",
+        "nome": "Sparring",
+        "efeito": "+1 Agilidade e +1 Defesa",
+        "custo": 60.0,
+        "segundos": 45.0,
+        "gasto": 60.0 / 45.0,
+        "ganhos": {"destreza": 1, "constituicao": 1},
+        "por_segundo": {"destreza": 0.02, "constituicao": 0.02},
+    },
+    {
+        "id": "cardio",
+        "nome": "Cardio",
+        "efeito": "+1 de stamina máxima",
+        "custo": 30.0,
+        "segundos": 30.0,
+        "gasto": 1.0,
+        "ganhos": {"stamina_max": 1},
+        "por_segundo": {"stamina_max": 0.03},
+    },
+)
+TREINOS_POR_ID = {treino["id"]: treino for treino in TREINOS}
+
+OURO_VITORIA = 8
+
+
+ATRIBUTOS = (
+    ("forca", "Força"),
+    ("destreza", "Agilidade"),
+    ("constituicao", "Defesa"),
+)
+NOMES_INIMIGOS = (
+    "Aldric", "Mira", "Torin", "Sera", "Bram", "Lira",
+    "Kael", "Nessa", "Otto", "Iria", "Dun", "Vespera",
+    "Rui", "Tália", "Casper", "Nila", "Hugo", "Elara",
+)
+NOME_RE = re.compile(r"^[0-9A-Za-zÀ-ÿ' -]{2,24}$")
+
+app = Flask(__name__)
+app.json.ensure_ascii = False
+
+
+def modificador(valor):
+    """Tabela de D&D: 10 é +0, e cada 2 pontos mudam o modificador em 1."""
+    return (valor - 10) // 2
+
+
+def pv_maximo(constituicao):
+    """A Defesa é o HP máximo. Cada ponto conta."""
+    return max(1, constituicao)
+
+
+def texto_numero(valor):
+    """1 fica 1, 10.5 fica 10.5. O ponto é a casa decimal."""
+    valor = round(float(valor), 3)
+    if abs(valor - round(valor)) < 0.0005:
+        return str(int(round(valor)))
+    return f"{valor:.3f}".rstrip("0").rstrip(".")
+
+
+def texto_ritmo(valor):
+    return texto_numero(valor)
+
+
+def ritmo_treino(treino):
+    nomes = dict(ATRIBUTOS)
+    partes = []
+    for chave, valor in treino["por_segundo"].items():
+        taxa = texto_ritmo(valor)
+        if chave == "stamina_max" and len(treino["por_segundo"]) == 1:
+            partes.append(f"+{taxa} de stamina máxima/s")
+        elif chave == "stamina_max":
+            partes.append(f"+{taxa} Stamina/s")
+        else:
+            partes.append(f"+{taxa} {nomes.get(chave, chave)}/s")
+    return " e ".join(partes)
+
+
+def descrever_ganhos(ganhos):
+    nomes = dict(ATRIBUTOS)
+    partes = []
+    for chave, valor in ganhos.items():
+        texto = texto_numero(valor)
+        if texto == "0":
+            continue
+        if chave == "stamina_max":
+            partes.append(f"+{texto} de stamina máxima")
+        else:
+            partes.append(f"+{texto} {nomes.get(chave, chave)}")
+    return " e ".join(partes)
+
+
+def com_stamina_max(nota, heroi, ganhos):
+    if not ganhos or not ganhos.get("stamina_max"):
+        return nota
+    if nota.endswith("."):
+        nota = nota[:-1]
+    return f"{nota}. Ficas com {texto_numero(heroi['stamina_max'])} de stamina máxima."
+
+
+def sem_limite(heroi):
+    return heroi["ocupado_tipo"] == "treino" and not heroi["ocupado_total"]
+
+
+def ganhos_do_treino(heroi, treino, agora=None):
+    """Ganho já feito. Sem prazo, é o ritmo vezes os segundos. Com prazo antigo, é a fração."""
+    if agora is None:
+        agora = time.time()
+    if heroi["ocupado_total"]:
+        fracao = fracao_treino(heroi, agora)
+        return {chave: valor * fracao for chave, valor in treino["ganhos"].items()}
+    segundos = max(0.0, agora - float(heroi["ocupado_ate"] or agora))
+    return {chave: valor * segundos for chave, valor in treino["por_segundo"].items()}
+
+
+def fracao_treino(heroi, agora=None):
+    total = float(heroi["ocupado_total"] or 0)
+    if total <= 0:
+        return 0.0
+    if agora is None:
+        agora = time.time()
+    feito = total - max(0.0, heroi["ocupado_ate"] - agora)
+    return min(1.0, max(0.0, feito / total))
+
+
+def classe_armadura(destreza):
+    return 10 + modificador(destreza)
+
+
+def dano_do_atributo_antigo(forca):
+    """O golpe fixo equivalente ao antigo 1d8 mais o modificador."""
+    return max(1, DANO_INICIAL + (forca - 10) // 2)
+
+
+def linha(texto, tipo):
+    return {"texto": texto, "tipo": tipo}
+
+
+def novo_lutador(nome, forca, destreza, constituicao, pv):
+    return {
+        "nome": nome,
+        "forca": forca,
+        "destreza": destreza,
+        "constituicao": constituicao,
+        "pv": pv,
+        "pv_max": pv_maximo(constituicao),
+        "eu": False,
+    }
+
+
+def atacar(atacante, defensor, registo):
+    rolagem = random.randint(1, 20)
+    ca = classe_armadura(defensor["destreza"])
+    quem = "tu" if atacante["eu"] else "inimigo"
+    sujeito = "Tu" if atacante["eu"] else atacante["nome"]
+
+    if rolagem == 1 or (rolagem != 20 and rolagem < ca):
+        verbo = "falhas" if atacante["eu"] else "falha"
+        registo.append(linha(f"{sujeito} {verbo}.", quem))
+        return
+
+    dano = atacante["forca"]
+    if rolagem == 20:
+        dano *= 2
+    defensor["pv"] = max(0, defensor["pv"] - dano)
+    if atacante["eu"]:
+        resto = f"{defensor['nome']} fica com {texto_numero(defensor['pv'])} de defesa."
+    else:
+        resto = f"Ficas com {texto_numero(defensor['pv'])} de defesa."
+    dano_txt = texto_numero(dano)
+
+    if rolagem == 20:
+        if atacante["eu"]:
+            registo.append(linha(f"Tu fazes um crítico e causas {dano_txt}. {resto}", quem))
+        else:
+            registo.append(linha(f"{sujeito} faz um crítico e causa {dano_txt}. {resto}", quem))
+    elif atacante["eu"]:
+        registo.append(linha(f"Tu acertas e causas {dano_txt}. {resto}", quem))
+    else:
+        registo.append(linha(f"{sujeito} acerta e causa {dano_txt}. {resto}", quem))
+
+
+def stat_inimigo(valor):
+    """Alguém da tua liga, em geral um pouco abaixo do teu atributo."""
+    return max(1, valor + random.randint(-2, 1))
+
+
+def escolher_inimigo(heroi):
+    opcoes = [nome for nome in NOMES_INIMIGOS if nome.lower() != heroi["nome"].lower()]
+    nome = random.choice(opcoes)
+    forca = stat_inimigo(heroi["forca"])
+    destreza = stat_inimigo(heroi["destreza"])
+    constituicao = stat_inimigo(heroi["constituicao"])
+    return novo_lutador(nome, forca, destreza, constituicao, pv_maximo(constituicao))
+
+
+def lutar(heroi):
+    """Resolve um combate. Muda a defesa e o ouro do herói. Devolve o registo."""
+    tu = novo_lutador("Tu", heroi["forca"], heroi["destreza"], heroi["constituicao"], heroi["pv"])
+    tu["eu"] = True
+    inimigo = escolher_inimigo(heroi)
+    registo = [
+        linha(
+            f"Enfrentas {inimigo['nome']} ({texto_numero(inimigo['pv'])} de defesa).",
+            "sistema",
+        )
+    ]
+
+    ini_tu = random.randint(1, 20) + modificador(tu["destreza"])
+    ini_ele = random.randint(1, 20) + modificador(inimigo["destreza"])
+    tu_primeiro = ini_tu >= ini_ele
+    if tu_primeiro:
+        registo.append(linha(f"Iniciativa: tu {ini_tu}, {inimigo['nome']} {ini_ele}. Atacas primeiro.", "sistema"))
+    else:
+        registo.append(linha(f"Iniciativa: tu {ini_tu}, {inimigo['nome']} {ini_ele}. {inimigo['nome']} ataca primeiro.", "sistema"))
+
+    ordem = (tu, inimigo) if tu_primeiro else (inimigo, tu)
+    for _ in range(MAX_RONDAS):
+        if tu["pv"] <= 0 or inimigo["pv"] <= 0:
+            break
+        for atacante in ordem:
+            if atacante["pv"] <= 0:
+                continue
+            defensor = inimigo if atacante["eu"] else tu
+            atacar(atacante, defensor, registo)
+            if defensor["pv"] <= 0:
+                break
+
+    heroi["pv"] = tu["pv"]
+    notas = []
+    if inimigo["pv"] <= 0:
+        heroi["ouro"] += OURO_VITORIA
+        registo.append(linha(
+            f"Vitória. +{OURO_VITORIA} ouro. Ficas com {texto_numero(heroi['pv'])}/{texto_numero(pv_maximo(heroi['constituicao']))} de defesa.",
+            "vitoria",
+        ))
+        notas.append(f"Vitória contra {inimigo['nome']}. +{OURO_VITORIA} ouro.")
+    elif tu["pv"] <= 0:
+        heroi["pv"] = 0
+        registo.append(linha("Derrota. Ficas inconsciente.", "derrota"))
+        notas.append(f"Derrota contra {inimigo['nome']}.")
+    else:
+        registo.append(linha(
+            f"Empate. A luta acaba sem vencedor. Ficas com {texto_numero(heroi['pv'])}/{texto_numero(pv_maximo(heroi['constituicao']))} de defesa.",
+            "empate",
+        ))
+        notas.append(f"Empate contra {inimigo['nome']}.")
+    return registo, notas
+
+
+def aplicar_ganhos(heroi, ganhos):
+    for chave, valor in ganhos.items():
+        if chave == "stamina_max":
+            heroi["stamina_max"] = round(float(heroi.get("stamina_max") or STAMINA_MAX) + valor, 3)
+            continue
+        if chave == "constituicao":
+            antes = pv_maximo(heroi["constituicao"])
+            heroi["constituicao"] = round(heroi["constituicao"] + valor, 3)
+            heroi["pv"] = round(heroi["pv"] + max(0, pv_maximo(heroi["constituicao"]) - antes), 3)
+            continue
+        heroi[chave] = round(heroi[chave] + valor, 3)
+
+
+def aplicar_treino(heroi, treino):
+    aplicar_ganhos(heroi, treino["ganhos"])
+    nota = f"{treino['nome']} concluído. {treino['efeito']}."
+    heroi["notas"].append(com_stamina_max(nota, heroi, treino["ganhos"]))
+
+
+def acabar_por_stamina(heroi, momento):
+    """O treino pára quando a stamina chega a zero. O ganho é a parte já feita."""
+    treino = TREINOS_POR_ID.get(heroi["ocupado_alvo"])
+    nome = treino["nome"] if treino else "treino"
+    descricao = ""
+    if treino:
+        parciais = ganhos_do_treino(heroi, treino, momento)
+        aplicar_ganhos(heroi, parciais)
+        descricao = descrever_ganhos(parciais)
+    heroi["ocupado_tipo"] = ""
+    heroi["ocupado_alvo"] = ""
+    heroi["ocupado_ate"] = 0
+    heroi["ocupado_total"] = 0
+    heroi["stamina_taxa"] = 0.0
+    nota = f"Acabou a stamina no {nome}."
+    if descricao:
+        nota = f"{nota} {descricao}."
+    heroi["notas"].append(com_stamina_max(nota, heroi, parciais if treino else None))
+    heroi["notas"] = heroi["notas"][-20:]
+
+
+def sincronizar_stamina(heroi, agora):
+    """Recupera stamina até `agora`. Durante o treino, gasta em vez de recuperar."""
+    if heroi.get("stamina_em", 0) <= 0:
+        heroi["stamina"] = float(STAMINA_MAX)
+        heroi["stamina_em"] = agora
+        return
+    if heroi["ocupado_tipo"] == "treino":
+        taxa = float(heroi.get("stamina_taxa") or 0.0)
+        aberto = sem_limite(heroi)
+        if taxa < 0:
+            if heroi["stamina"] <= 1e-9:
+                heroi["_esgotou_em"] = heroi["stamina_em"]
+                return
+            limite = heroi["stamina_em"] + heroi["stamina"] / (-taxa)
+            if aberto:
+                if limite <= agora:
+                    heroi["stamina"] = 0.0
+                    heroi["stamina_em"] = limite
+                    heroi["_esgotou_em"] = limite
+                    return
+                decorrido = max(0.0, agora - heroi["stamina_em"])
+                heroi["stamina"] = max(0.0, heroi["stamina"] + decorrido * taxa)
+                heroi["stamina_em"] = agora
+                return
+            fim = min(agora, heroi["ocupado_ate"])
+            if limite < heroi["ocupado_ate"] - 0.05 and limite <= agora:
+                heroi["stamina"] = 0.0
+                heroi["stamina_em"] = limite
+                heroi["_esgotou_em"] = limite
+                return
+            decorrido = max(0.0, fim - heroi["stamina_em"])
+            heroi["stamina"] = max(0.0, heroi["stamina"] + decorrido * taxa)
+            heroi["stamina_em"] = fim
+            if agora < heroi["ocupado_ate"]:
+                return
+        elif aberto:
+            heroi["stamina_em"] = agora
+            return
+        elif agora < heroi["ocupado_ate"]:
+            heroi["stamina_em"] = agora
+            return
+        else:
+            heroi["stamina_em"] = max(heroi["stamina_em"], heroi["ocupado_ate"])
+    teto = float(heroi.get("stamina_max") or STAMINA_MAX)
+    if heroi["stamina"] >= teto:
+        heroi["stamina"] = teto
+        heroi["stamina_em"] = agora
+        return
+    decorrido = max(0.0, agora - heroi["stamina_em"])
+    heroi["stamina"] = min(teto, heroi["stamina"] + decorrido * STAMINA_POR_SEGUNDO)
+    heroi["stamina_em"] = agora
+
+
+def concluir(heroi, agora=None):
+    """Aplica treino ou descanso se o tempo já passou. Devolve True se mudou alguma coisa."""
+    if not heroi["ocupado_tipo"]:
+        return False
+    if sem_limite(heroi):
+        return False
+    if agora is None:
+        agora = time.time()
+    if agora < heroi["ocupado_ate"]:
+        return False
+
+    if heroi["ocupado_tipo"] == "treino" and heroi["ocupado_alvo"] in TREINOS_POR_ID:
+        aplicar_treino(heroi, TREINOS_POR_ID[heroi["ocupado_alvo"]])
+    elif heroi["ocupado_tipo"] == "treino" and heroi["ocupado_alvo"] in dict(ATRIBUTOS):
+        # Sessão antiga, ainda a decorrer quando os treinos mudaram.
+        aplicar_ganhos(heroi, {heroi["ocupado_alvo"]: 1})
+        nome = dict(ATRIBUTOS)[heroi["ocupado_alvo"]]
+        heroi["notas"].append(f"Treino de {nome} concluído (+1).")
+    elif heroi["ocupado_tipo"] == "descanso":
+        heroi["pv"] = pv_maximo(heroi["constituicao"])
+        heroi["notas"].append("Descansaste. Defesa no máximo.")
+
+    heroi["notas"] = heroi["notas"][-20:]
+    heroi["ocupado_tipo"] = ""
+    heroi["ocupado_alvo"] = ""
+    heroi["ocupado_ate"] = 0
+    heroi["ocupado_total"] = 0
+    heroi["stamina_taxa"] = 0.0
+    return True
+
+
+def estado_publico(heroi):
+    if heroi is None:
+        return None
+    ocupado = bool(heroi["ocupado_tipo"])
+    pv_max = pv_maximo(heroi["constituicao"])
+    return {
+        "nome": heroi["nome"],
+        "pv": heroi["pv"],
+        "pv_max": pv_max,
+        "stamina": round(heroi["stamina"], 2),
+        "stamina_max": heroi.get("stamina_max") or STAMINA_MAX,
+        "stamina_em": heroi["stamina_em"],
+        "stamina_regen": (
+            float(heroi.get("stamina_taxa") or 0.0)
+            if heroi["ocupado_tipo"] == "treino"
+            else STAMINA_POR_SEGUNDO
+        ),
+        "treinos": [
+            {
+                "id": treino["id"],
+                "nome": treino["nome"],
+                "efeito": treino["efeito"],
+                "ritmo": ritmo_treino(treino),
+                "custo": treino["custo"],
+                "segundos": treino["segundos"],
+            }
+            for treino in TREINOS
+        ],
+        "ouro": heroi["ouro"],
+        "atributos": [
+            {
+                "id": chave,
+                "nome": nome,
+                "valor": heroi[chave],
+            }
+            for chave, nome in ATRIBUTOS
+            if chave != "constituicao"
+        ],
+        "ocupado_tipo": heroi["ocupado_tipo"],
+        "ocupado_alvo": heroi["ocupado_alvo"],
+        "ocupado_ate": heroi["ocupado_ate"],
+        "ocupado_total": heroi["ocupado_total"],
+        "pode_treinar": not ocupado and heroi["stamina"] > 0,
+        "pode_lutar": not ocupado and heroi["pv"] > 0,
+        "pode_descansar": not ocupado and heroi["pv"] < pv_max,
+        "combate": heroi["combate"],
+        "notas": list(reversed(heroi["notas"])),
+    }
+
+
+def ligar():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db():
+    conn = ligar()
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS heroi (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            nome TEXT NOT NULL,
+            nivel INTEGER NOT NULL,
+            xp INTEGER NOT NULL,
+            forca REAL NOT NULL,
+            destreza REAL NOT NULL,
+            constituicao REAL NOT NULL,
+            pv REAL NOT NULL,
+            ouro INTEGER NOT NULL,
+            ocupado_ate REAL NOT NULL DEFAULT 0,
+            ocupado_total REAL NOT NULL DEFAULT 0,
+            ocupado_tipo TEXT NOT NULL DEFAULT '',
+            ocupado_alvo TEXT NOT NULL DEFAULT '',
+            combate TEXT NOT NULL DEFAULT '[]',
+            notas TEXT NOT NULL DEFAULT '[]',
+            stamina REAL NOT NULL DEFAULT 100,
+            stamina_em REAL NOT NULL DEFAULT 0,
+            stamina_max REAL NOT NULL DEFAULT 100,
+            stamina_taxa REAL NOT NULL DEFAULT 0,
+            modelo INTEGER NOT NULL DEFAULT 2
+        )
+        """
+    )
+    colunas = {linha[1] for linha in conn.execute("PRAGMA table_info(heroi)")}
+    if "stamina" not in colunas:
+        conn.execute("ALTER TABLE heroi ADD COLUMN stamina REAL NOT NULL DEFAULT 100")
+    if "stamina_em" not in colunas:
+        conn.execute("ALTER TABLE heroi ADD COLUMN stamina_em REAL NOT NULL DEFAULT 0")
+    if "stamina_max" not in colunas:
+        conn.execute("ALTER TABLE heroi ADD COLUMN stamina_max REAL NOT NULL DEFAULT 100")
+    if "stamina_taxa" not in colunas:
+        conn.execute("ALTER TABLE heroi ADD COLUMN stamina_taxa REAL NOT NULL DEFAULT 0")
+    if "modelo" not in colunas:
+        conn.execute("ALTER TABLE heroi ADD COLUMN modelo INTEGER NOT NULL DEFAULT 1")
+    for linha_heroi in conn.execute("SELECT id, forca FROM heroi WHERE modelo = 1"):
+        conn.execute(
+            "UPDATE heroi SET forca = ?, modelo = 2 WHERE id = ?",
+            (dano_do_atributo_antigo(linha_heroi["forca"]), linha_heroi["id"]),
+        )
+    if conn.execute("SELECT name FROM sqlite_master WHERE name = 'heroi_antigo'").fetchone():
+        if conn.execute("SELECT COUNT(*) FROM heroi").fetchone()[0] == 0:
+            origem = {linha[1] for linha in conn.execute("PRAGMA table_info(heroi_antigo)")}
+            destino = [linha[1] for linha in conn.execute("PRAGMA table_info(heroi)")]
+            comuns = [nome for nome in destino if nome in origem]
+            lista = ", ".join(comuns)
+            conn.execute(f"INSERT INTO heroi ({lista}) SELECT {lista} FROM heroi_antigo")
+        conn.execute("DROP TABLE heroi_antigo")
+    tipos = {linha[1]: (linha[2] or "").upper() for linha in conn.execute("PRAGMA table_info(heroi)")}
+    if tipos.get("forca") != "REAL":
+        nomes = [linha[1] for linha in conn.execute("PRAGMA table_info(heroi)")]
+        conn.execute("ALTER TABLE heroi RENAME TO heroi_migra")
+        conn.execute(
+            """
+            CREATE TABLE heroi (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                nome TEXT NOT NULL,
+                nivel INTEGER NOT NULL,
+                xp INTEGER NOT NULL,
+                forca REAL NOT NULL,
+                destreza REAL NOT NULL,
+                constituicao REAL NOT NULL,
+                pv REAL NOT NULL,
+                ouro INTEGER NOT NULL,
+                ocupado_ate REAL NOT NULL DEFAULT 0,
+                ocupado_total REAL NOT NULL DEFAULT 0,
+                ocupado_tipo TEXT NOT NULL DEFAULT '',
+                ocupado_alvo TEXT NOT NULL DEFAULT '',
+                combate TEXT NOT NULL DEFAULT '[]',
+                notas TEXT NOT NULL DEFAULT '[]',
+                stamina REAL NOT NULL DEFAULT 100,
+                stamina_em REAL NOT NULL DEFAULT 0,
+                stamina_max REAL NOT NULL DEFAULT 100,
+                stamina_taxa REAL NOT NULL DEFAULT 0,
+                modelo INTEGER NOT NULL DEFAULT 2
+            )
+            """
+        )
+        lista = ", ".join(nomes)
+        conn.execute(f"INSERT INTO heroi ({lista}) SELECT {lista} FROM heroi_migra")
+        conn.execute("DROP TABLE heroi_migra")
+    conn.commit()
+    conn.close()
+
+
+def ler_heroi(conn):
+    row = conn.execute("SELECT * FROM heroi WHERE id = 1").fetchone()
+    if row is None:
+        return None
+    heroi = dict(row)
+    heroi["combate"] = json.loads(heroi["combate"])
+    heroi["notas"] = json.loads(heroi["notas"])
+    return heroi
+
+
+def gravar(conn, heroi):
+    conn.execute(
+        """
+        UPDATE heroi SET
+            nome = ?, nivel = ?, xp = ?, forca = ?, destreza = ?, constituicao = ?,
+            pv = ?, ouro = ?, ocupado_ate = ?, ocupado_total = ?, ocupado_tipo = ?,
+            ocupado_alvo = ?, combate = ?, notas = ?, stamina = ?, stamina_em = ?,
+            stamina_max = ?, stamina_taxa = ?
+        WHERE id = 1
+        """,
+        (
+            heroi["nome"], heroi["nivel"], heroi["xp"], heroi["forca"], heroi["destreza"],
+            heroi["constituicao"], heroi["pv"], heroi["ouro"], heroi["ocupado_ate"],
+            heroi["ocupado_total"], heroi["ocupado_tipo"], heroi["ocupado_alvo"],
+            json.dumps(heroi["combate"], ensure_ascii=False),
+            json.dumps(heroi["notas"], ensure_ascii=False),
+            heroi["stamina"], heroi["stamina_em"], heroi.get("stamina_max") or STAMINA_MAX,
+            heroi.get("stamina_taxa") or 0.0,
+        ),
+    )
+
+
+def carregar(conn):
+    heroi = ler_heroi(conn)
+    if heroi is None:
+        return None
+    agora = time.time()
+    sincronizar_stamina(heroi, agora)
+    esgotou = heroi.pop("_esgotou_em", None)
+    if esgotou is not None:
+        acabar_por_stamina(heroi, esgotou)
+        sincronizar_stamina(heroi, agora)
+    concluir(heroi, agora)
+    gravar(conn, heroi)
+    return heroi
+
+
+def responder(heroi, erro="", status=200):
+    return jsonify({"heroi": estado_publico(heroi), "erro": erro, "agora": time.time()}), status
+
+
+def com_heroi(fn):
+    with LOCK:
+        conn = ligar()
+        try:
+            heroi = carregar(conn)
+            resposta = fn(conn, heroi)
+            conn.commit()
+            return resposta
+        finally:
+            conn.close()
+
+
+@app.get("/")
+def index():
+    return render_template("index.html")
+
+
+@app.get("/api/estado")
+def estado():
+    return com_heroi(lambda conn, heroi: responder(heroi))
+
+
+@app.post("/api/criar")
+def criar():
+    def fazer(conn, heroi):
+        if heroi is not None:
+            return responder(heroi, "Já tens um herói.", 400)
+        dados = request.get_json(silent=True) or {}
+        nome = re.sub(r"\s+", " ", str(dados.get("nome") or "")).strip()
+        if not NOME_RE.fullmatch(nome):
+            return responder(None, "O nome tem de ter entre 2 e 24 letras.", 400)
+        pv = pv_maximo(ATRIBUTO_INICIAL)
+        conn.execute(
+            """
+            INSERT INTO heroi (
+                id, nome, nivel, xp, forca, destreza, constituicao, pv, ouro,
+                ocupado_ate, ocupado_total, ocupado_tipo, ocupado_alvo, combate, notas,
+                stamina, stamina_em, stamina_max, modelo
+            ) VALUES (1, ?, 1, 0, ?, ?, ?, ?, ?, 0, 0, '', '', '[]', '[]', ?, ?, ?, 2)
+            """,
+            (
+                nome, DANO_INICIAL, ATRIBUTO_INICIAL, ATRIBUTO_INICIAL, pv, OURO_INICIAL,
+                STAMINA_MAX, time.time(), STAMINA_MAX,
+            ),
+        )
+        return responder(carregar(conn))
+
+    return com_heroi(fazer)
+
+
+@app.post("/api/treinar")
+def treinar():
+    def fazer(conn, heroi):
+        if heroi is None:
+            return responder(None, "Ainda não há herói.", 400)
+        if heroi["ocupado_tipo"]:
+            return responder(heroi, "Já estás ocupado.", 400)
+        dados = request.get_json(silent=True) or {}
+        treino = TREINOS_POR_ID.get(dados.get("treino"))
+        if treino is None:
+            return responder(heroi, "Treino desconhecido.", 400)
+        if heroi["stamina"] <= 0:
+            return responder(heroi, "Não tens stamina.", 400)
+        heroi["ocupado_tipo"] = "treino"
+        heroi["ocupado_alvo"] = treino["id"]
+        heroi["ocupado_total"] = 0
+        heroi["ocupado_ate"] = time.time()
+        heroi["stamina_taxa"] = -treino["gasto"]
+        gravar(conn, heroi)
+        return responder(heroi)
+
+    return com_heroi(fazer)
+
+
+@app.post("/api/cancelar")
+def cancelar():
+    def fazer(conn, heroi):
+        if heroi is None:
+            return responder(None, "Ainda não há herói.", 400)
+        if heroi["ocupado_tipo"] != "treino":
+            return responder(heroi, "Não estás a treinar.", 400)
+        treino = TREINOS_POR_ID.get(heroi["ocupado_alvo"])
+        nome = treino["nome"] if treino else "treino"
+        # Treinos antigos já tinham descontado o custo todo no início.
+        if treino and not heroi.get("stamina_taxa") and heroi["ocupado_total"]:
+            restante = max(0.0, heroi["ocupado_ate"] - time.time())
+            heroi["stamina"] = min(
+                float(heroi.get("stamina_max") or STAMINA_MAX),
+                heroi["stamina"] + treino["custo"] * (restante / heroi["ocupado_total"]),
+            )
+        descricao = ""
+        if treino:
+            parciais = ganhos_do_treino(heroi, treino)
+            aplicar_ganhos(heroi, parciais)
+            descricao = descrever_ganhos(parciais)
+        heroi["ocupado_tipo"] = ""
+        heroi["ocupado_alvo"] = ""
+        heroi["ocupado_ate"] = 0
+        heroi["ocupado_total"] = 0
+        heroi["stamina_taxa"] = 0.0
+        nota = f"Cancelaste o {nome}."
+        if descricao:
+            nota = f"{nota} {descricao}."
+        heroi["notas"].append(com_stamina_max(nota, heroi, parciais if treino else None))
+        heroi["notas"] = heroi["notas"][-20:]
+        gravar(conn, heroi)
+        return responder(heroi)
+
+    return com_heroi(fazer)
+
+
+@app.post("/api/descansar")
+def descansar():
+    def fazer(conn, heroi):
+        if heroi is None:
+            return responder(None, "Ainda não há herói.", 400)
+        if heroi["ocupado_tipo"]:
+            return responder(heroi, "Já estás ocupado.", 400)
+        if heroi["pv"] >= pv_maximo(heroi["constituicao"]):
+            return responder(heroi, "Já estás com a defesa no máximo.", 400)
+        heroi["ocupado_tipo"] = "descanso"
+        heroi["ocupado_alvo"] = ""
+        heroi["ocupado_total"] = DESCANSO_SEGUNDOS
+        heroi["ocupado_ate"] = time.time() + DESCANSO_SEGUNDOS
+        gravar(conn, heroi)
+        return responder(heroi)
+
+    return com_heroi(fazer)
+
+
+@app.post("/api/lutar")
+def api_lutar():
+    def fazer(conn, heroi):
+        if heroi is None:
+            return responder(None, "Ainda não há herói.", 400)
+        if heroi["ocupado_tipo"]:
+            return responder(heroi, "Já estás ocupado.", 400)
+        if heroi["pv"] <= 0:
+            return responder(heroi, "Estás inconsciente. Descansa para voltar a lutar.", 400)
+        registo, notas = lutar(heroi)
+        heroi["combate"] = registo
+        heroi["notas"].extend(notas)
+        heroi["notas"] = heroi["notas"][-20:]
+        gravar(conn, heroi)
+        return responder(heroi)
+
+    return com_heroi(fazer)
+
+
+@app.post("/api/reiniciar")
+def reiniciar():
+    def fazer(conn, heroi):
+        conn.execute("DELETE FROM heroi WHERE id = 1")
+        return responder(None)
+
+    return com_heroi(fazer)
+
+
+init_db()
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=5070, debug=True)

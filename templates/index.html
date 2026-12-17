@@ -18,8 +18,36 @@
         radial-gradient(680px 320px at 100% -10%, #3a2a22 0%, transparent 55%),
         #12100e;
     }
+    .moldura {
+      min-height: 100vh;
+    }
+    .moldura.com-menu {
+      display: grid;
+      grid-template-columns: 9.5rem minmax(0, 760px);
+      justify-content: center;
+    }
+    .menu {
+      position: sticky;
+      top: 0;
+      align-self: start;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      padding: 1.25rem 0.7rem;
+      border-right: 1px solid #2c261f;
+    }
+    .menu button {
+      width: 100%;
+      text-align: left;
+    }
+    .menu button.ativo {
+      background: #342c22;
+      border-color: #e6b15a;
+      color: #f6e7c8;
+    }
     .pagina {
-      max-width: 640px;
+      max-width: 760px;
       margin: 0 auto;
       padding: 1.25rem 1.1rem 3rem;
     }
@@ -68,7 +96,7 @@
     }
     .atributos {
       display: grid;
-      grid-template-columns: 1fr 1fr 1.15fr auto;
+      grid-template-columns: 1fr 1fr 1fr 1.3fr auto;
       gap: 0.6rem;
       margin-top: 0.9rem;
     }
@@ -217,13 +245,6 @@
       font-weight: 700;
       padding: 0.75rem 0.8rem;
     }
-    button.texto {
-      margin-top: 1.2rem;
-      background: transparent;
-      border-color: transparent;
-      color: #8d8070;
-      padding: 0.3rem 0;
-    }
     .sec-titulo {
       margin: 0 0 0.45rem;
       font-size: 0.78rem;
@@ -232,7 +253,24 @@
       color: #b3a48e;
     }
     .vazio { margin: 0; color: #8d8070; }
-    @media (max-width: 560px) {
+    @media (max-width: 720px) {
+      .moldura.com-menu {
+        grid-template-columns: 1fr;
+      }
+      .atributos {
+        grid-template-columns: 1fr 1fr 1fr;
+      }
+      .atributo.pools { grid-column: span 2; }
+      .menu {
+        position: sticky;
+        z-index: 2;
+        height: auto;
+        flex-direction: row;
+        padding: 0.65rem 0.7rem;
+        background: #12100e;
+        border-right: 0;
+        border-bottom: 1px solid #2c261f;
+      }
       .mod.hp { font-size: 0.95rem; }
     }
   </style>
@@ -247,6 +285,7 @@
         ultimoPedido: 0,
         agora: Date.now() / 1000,
         desvio: 0,
+        ecra: "treinos",
         async init() {
           await this.atualizar();
           this.pronto = true;
@@ -255,12 +294,19 @@
         tick() {
           this.agora = Date.now() / 1000 + this.desvio;
           const h = this.heroi;
-          if (!h || !h.ocupado_tipo) return;
-          const semLimite = h.ocupado_tipo === "treino" && !h.ocupado_total;
-          const semStamina = h.ocupado_tipo === "treino" && this.staminaAtual() <= 0;
-          if (semLimite) {
-            if (!semStamina) return;
-          } else if (this.agora < h.ocupado_ate && !semStamina) return;
+          if (!h) return;
+          const acordou = h.pv <= 0 && this.pvAtual() > 0;
+          if (!h.ocupado_tipo) {
+            if (!acordou) return;
+          } else if (h.ocupado_tipo === "trabalho") {
+            if (this.staminaAtual() > 0) return;
+          } else {
+            const semLimite = h.ocupado_tipo === "treino" && !h.ocupado_total;
+            const semStamina = h.ocupado_tipo === "treino" && this.staminaAtual() <= 0;
+            if (semLimite) {
+              if (!semStamina) return;
+            } else if (this.agora < h.ocupado_ate && !semStamina) return;
+          }
           if (Date.now() - this.ultimoPedido < 800) return;
           this.ultimoPedido = Date.now();
           this.atualizar();
@@ -305,10 +351,9 @@
         cancelar() { return this.accao("/api/cancelar"); },
         lutar() { return this.accao("/api/lutar"); },
         descansar() { return this.accao("/api/descansar"); },
-        reiniciar() {
-          if (!confirm("Abandonas este herói e começas do zero?")) return;
-          return this.accao("/api/reiniciar");
-        },
+        comprar(id) { return this.accao("/api/comprar", { item: id }); },
+        trabalhar() { return this.accao("/api/trabalhar"); },
+        pararTrabalho() { return this.accao("/api/parar-trabalho"); },
         porTexto(el, texto) {
           if (el.textContent !== texto) el.textContent = texto;
         },
@@ -328,6 +373,15 @@
         textoNumero(n) {
           return String(Math.floor(Number(n)));
         },
+        ouroAtual() {
+          const h = this.heroi;
+          if (!h) return 0;
+          let ouro = Number(h.ouro) || 0;
+          if (h.ocupado_tipo === "trabalho" && h.trabalho_desde) {
+            ouro += Math.max(0, this.agora - h.trabalho_desde) * (Number(h.ouro_por_segundo) || 0);
+          }
+          return ouro;
+        },
         textoTempo(segundos) {
           const s = Math.max(0, Math.ceil(segundos));
           return s + "s";
@@ -341,6 +395,12 @@
             return "A descansar " + this.textoTempo(this.falta());
           }
           return "Descansar";
+        },
+        pvAtual() {
+          const h = this.heroi;
+          if (!h) return 0;
+          const extra = (h.pv_regen || 0) * Math.max(0, this.agora - (h.pv_em || this.agora));
+          return Math.max(0, Math.min(h.pv_max, h.pv + extra));
         },
         staminaAtual() {
           const h = this.heroi;
@@ -361,7 +421,12 @@
   </script>
 </head>
 <body>
-  <div class="pagina" x-data="jogo()" x-init="init()" x-cloak>
+  <div class="moldura" x-data="jogo()" x-init="init()" x-cloak :class="heroi ? 'com-menu' : ''">
+    <nav class="menu" x-show="heroi" aria-label="Secções">
+      <button type="button" :class="ecra === 'treinos' ? 'ativo' : ''" @click="ecra = 'treinos'">Treinos</button>
+      <button type="button" :class="ecra === 'mercado' ? 'ativo' : ''" @click="ecra = 'mercado'">Mercado</button>
+    </nav>
+    <div class="pagina">
     <p class="erro" x-show="erro" x-text="erro"></p>
 
     <form class="cartao criar" x-show="pronto && !heroi" @submit.prevent="criar()">
@@ -390,19 +455,20 @@
             </template>
             <div class="atributo pools">
               <div>
-                <div class="mod hp" x-text="textoNumero(heroi.pv) + '/' + textoNumero(heroi.pv_max) + ' HP'"></div>
-                <div class="barra pv"><span :style="'width:' + pct(heroi.pv, heroi.pv_max) + '%'"></span></div>
+                <div class="mod hp" x-effect="porTexto($el, textoNumero(pvAtual()) + '/' + textoNumero(heroi.pv_max) + ' HP')"></div>
+                <div class="barra pv"><span :style="'width:' + pct(pvAtual(), heroi.pv_max) + '%'"></span></div>
               </div>
               <div>
                 <div class="mod hp" x-effect="porTexto($el, textoStamina().replace(' / ', '/') + ' ⚡')"></div>
                 <div class="barra stamina"><span :style="'width:' + pct(staminaAtual(), heroi.stamina_max) + '%'"></span></div>
               </div>
             </div>
-            <div class="atributo ouro" x-text="heroi.ouro + ' 💰'"></div>
+            <div class="atributo ouro" x-effect="porTexto($el, textoNumero(ouroAtual()) + ' 💰')"></div>
           </div>
 
-          <p class="aviso" x-show="heroi.pv <= 0 && !heroi.ocupado_tipo">Estás inconsciente. Descansa para voltar a lutar.</p>
+          <p class="aviso" x-show="pvAtual() <= 0 && !heroi.ocupado_tipo">Estás inconsciente. O HP regenera sozinho.</p>
 
+          <div x-show="ecra === 'treinos'">
           <section class="cartao">
             <h2 class="sec-titulo">Treinos</h2>
             <template x-for="treino in heroi.treinos" :key="treino.id">
@@ -420,6 +486,18 @@
                 </div>
               </div>
             </template>
+          </section>
+
+          <section class="cartao">
+            <div class="treino">
+              <div class="treino-linha">
+                <div>
+                  <div class="nome-treino">Trabalho</div>
+                  <div class="efeito" x-text="heroi.trabalho_ritmo"></div>
+                </div>
+                <button type="button" @click="heroi.ocupado_tipo === 'trabalho' ? pararTrabalho() : trabalhar()" :disabled="(heroi.ocupado_tipo && heroi.ocupado_tipo !== 'trabalho') || (heroi.ocupado_tipo !== 'trabalho' && staminaAtual() <= 0)" x-text="heroi.ocupado_tipo === 'trabalho' ? 'Cancelar' : 'Trabalhar'"></button>
+              </div>
+            </div>
           </section>
 
           <div class="accoes" style="margin-top: 0.8rem">
@@ -443,10 +521,25 @@
               </template>
             </ul>
           </section>
+          </div>
 
-          <button class="texto" type="button" @click="reiniciar()">Novo herói</button>
+          <section class="cartao" x-show="ecra === 'mercado'">
+            <h2 class="sec-titulo">Mercado</h2>
+            <template x-for="item in heroi.mercado" :key="item.id">
+              <div class="treino">
+                <div class="treino-linha">
+                  <div>
+                    <div class="nome-treino" x-text="item.nome"></div>
+                    <div class="efeito" x-text="item.efeito"></div>
+                  </div>
+                  <button type="button" @click="comprar(item.id)" :disabled="!item.pode" x-text="item.teu ? 'Tens' : item.preco + ' 💰'"></button>
+                </div>
+              </div>
+            </template>
+          </section>
         </div>
       </template>
+    </div>
     </div>
   </div>
 </body>

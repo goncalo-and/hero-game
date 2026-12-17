@@ -41,7 +41,8 @@
       width: 100%;
       text-align: left;
     }
-    .menu button.ativo {
+    .menu button.ativo,
+    button.equipado {
       background: #342c22;
       border-color: #e6b15a;
       color: #f6e7c8;
@@ -352,6 +353,7 @@
         lutar() { return this.accao("/api/lutar"); },
         descansar() { return this.accao("/api/descansar"); },
         comprar(id) { return this.accao("/api/comprar", { item: id }); },
+        equipar(id) { return this.accao("/api/equipar", { item: id }); },
         trabalhar() { return this.accao("/api/trabalhar"); },
         pararTrabalho() { return this.accao("/api/parar-trabalho"); },
         porTexto(el, texto) {
@@ -424,6 +426,7 @@
   <div class="moldura" x-data="jogo()" x-init="init()" x-cloak :class="heroi ? 'com-menu' : ''">
     <nav class="menu" x-show="heroi" aria-label="Secções">
       <button type="button" :class="ecra === 'treinos' ? 'ativo' : ''" @click="ecra = 'treinos'">Treinos</button>
+      <button type="button" :class="ecra === 'itens' ? 'ativo' : ''" @click="ecra = 'itens'">Itens</button>
       <button type="button" :class="ecra === 'mercado' ? 'ativo' : ''" @click="ecra = 'mercado'">Mercado</button>
     </nav>
     <div class="pagina">
@@ -522,6 +525,22 @@
             </ul>
           </section>
           </div>
+
+          <section class="cartao" x-show="ecra === 'itens'">
+            <h2 class="sec-titulo">Itens</h2>
+            <p class="vazio" x-show="!heroi.inventario.length">Ainda não tens itens.</p>
+            <template x-for="item in heroi.inventario" :key="item.id">
+              <div class="treino">
+                <div class="treino-linha">
+                  <div>
+                    <div class="nome-treino" x-text="item.nome"></div>
+                    <div class="efeito" x-text="item.slot + ' · ' + item.efeito"></div>
+                  </div>
+                  <button type="button" :class="item.equipado ? 'equipado' : ''" @click="equipar(item.id)" x-text="item.equipado ? 'Desequipar' : 'Equipar'"></button>
+                </div>
+              </div>
+            </template>
+          </section>
 
           <section class="cartao" x-show="ecra === 'mercado'">
             <h2 class="sec-titulo">Mercado</h2>

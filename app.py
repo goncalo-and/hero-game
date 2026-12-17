@@ -116,6 +116,8 @@ MERCADO = (
         "efeito": "+4 Força",
         "preco": 16,
         "tipo": "unico",
+        "slot": "arma",
+        "slot_nome": "Arma",
         "ganhos": {"forca": 4},
     },
     {
@@ -125,6 +127,8 @@ MERCADO = (
         "efeito": "+10 Força",
         "preco": 40,
         "tipo": "unico",
+        "slot": "arma",
+        "slot_nome": "Arma",
         "ganhos": {"forca": 10},
     },
     {
@@ -134,6 +138,8 @@ MERCADO = (
         "efeito": "+5 Força e +8 Agilidade",
         "preco": 40,
         "tipo": "unico",
+        "slot": "arma",
+        "slot_nome": "Arma",
         "ganhos": {"forca": 5, "destreza": 8},
     },
     {
@@ -143,6 +149,8 @@ MERCADO = (
         "efeito": "+8 Agilidade",
         "preco": 24,
         "tipo": "unico",
+        "slot": "pes",
+        "slot_nome": "Pés",
         "ganhos": {"destreza": 8},
     },
     {
@@ -152,6 +160,8 @@ MERCADO = (
         "efeito": "+4 Armadura",
         "preco": 32,
         "tipo": "unico",
+        "slot": "corpo",
+        "slot_nome": "Corpo",
         "ganhos": {"armadura": 4},
     },
 )
@@ -447,6 +457,20 @@ def aplicar_ganhos(heroi, ganhos):
         heroi[chave] = round(heroi[chave] + valor, 3)
 
 
+def retirar_ganhos(heroi, ganhos):
+    """Tira o bónus de uma peça que se guarda. Não desce abaixo de zero."""
+    for chave, valor in ganhos.items():
+        if chave == "stamina_max":
+            heroi["stamina_max"] = round(max(1.0, float(heroi.get("stamina_max") or STAMINA_MAX) - valor), 3)
+            heroi["stamina"] = min(float(heroi["stamina"]), heroi["stamina_max"])
+            continue
+        if chave == "constituicao":
+            heroi["constituicao"] = round(max(1.0, heroi["constituicao"] - valor), 3)
+            heroi["pv"] = min(float(heroi["pv"]), pv_maximo(heroi["constituicao"]))
+            continue
+        heroi[chave] = round(max(0.0, float(heroi[chave]) - valor), 3)
+
+
 def aplicar_treino(heroi, treino):
     aplicar_ganhos(heroi, treino["ganhos"])
     nota = f"{treino['nome']} concluído. {treino['efeito']}."
@@ -574,6 +598,22 @@ def concluir(heroi, agora=None):
     return True
 
 
+def inventario_publico(heroi):
+    lista = []
+    for item_id in heroi["itens"]:
+        item = MERCADO_POR_ID.get(item_id)
+        if item is None or item["tipo"] != "unico":
+            continue
+        lista.append({
+            "id": item["id"],
+            "nome": item["nome"],
+            "efeito": item["efeito"],
+            "slot": item["slot_nome"],
+            "equipado": item["id"] in heroi["equipados"],
+        })
+    return lista
+
+
 def estado_publico(heroi):
     if heroi is None:
         return None
@@ -621,6 +661,7 @@ def estado_publico(heroi):
             }
             for item in MERCADO
         ],
+        "inventario": inventario_publico(heroi),
         "atributos": [
             {
                 "id": chave,
@@ -742,6 +783,10 @@ def init_db():
         conn.execute("ALTER TABLE heroi ADD COLUMN ouro_frac REAL NOT NULL DEFAULT 0")
     if "pv_em" not in colunas:
         conn.execute("ALTER TABLE heroi ADD COLUMN pv_em REAL NOT NULL DEFAULT 0")
+    if "equipados" not in colunas:
+        conn.execute("ALTER TABLE heroi ADD COLUMN equipados TEXT NOT NULL DEFAULT '[]'")
+        # O bónus destas peças já está nos stats. Ficam equipadas para não contar outra vez.
+        conn.execute("UPDATE heroi SET equipados = itens")
     conn.commit()
     conn.close()
 
@@ -754,6 +799,7 @@ def ler_heroi(conn):
     heroi["combate"] = json.loads(heroi["combate"])
     heroi["notas"] = json.loads(heroi["notas"])
     heroi["itens"] = json.loads(heroi.get("itens") or "[]")
+    heroi["equipados"] = json.loads(heroi.get("equipados") or "[]")
     heroi["armadura"] = float(heroi.get("armadura") or 0)
     heroi["ouro_frac"] = float(heroi.get("ouro_frac") or 0)
     heroi["pv_em"] = float(heroi.get("pv_em") or 0)
@@ -767,7 +813,8 @@ def gravar(conn, heroi):
             nome = ?, nivel = ?, xp = ?, forca = ?, destreza = ?, constituicao = ?,
             pv = ?, ouro = ?, ocupado_ate = ?, ocupado_total = ?, ocupado_tipo = ?,
             ocupado_alvo = ?, combate = ?, notas = ?, stamina = ?, stamina_em = ?,
-            stamina_max = ?, stamina_taxa = ?, itens = ?, armadura = ?, ouro_frac = ?, pv_em = ?
+            stamina_max = ?, stamina_taxa = ?, itens = ?, armadura = ?, ouro_frac = ?, pv_em = ?,
+            equipados = ?
         WHERE id = 1
         """,
         (
@@ -782,6 +829,7 @@ def gravar(conn, heroi):
             heroi.get("armadura") or 0,
             heroi.get("ouro_frac") or 0,
             heroi.get("pv_em") or 0,
+            json.dumps(heroi.get("equipados") or [], ensure_ascii=False),
         ),
     )
 
@@ -841,10 +889,45 @@ def comprar_item(heroi, item):
         ganho = round(heroi["stamina"] - antes, 3)
         nota = f"Compraste {item['compra']}. +{texto_numero(ganho)} stamina."
     else:
-        aplicar_ganhos(heroi, item["ganhos"])
         heroi["itens"].append(item["id"])
-        nota = f"Compraste {item['compra']}. {descrever_ganhos(item['ganhos'])}."
+        nota = f"Compraste {item['compra']}."
     definir_ouro(heroi, ouro_total(heroi) - item["preco"])
+    heroi["notas"].append(nota)
+    heroi["notas"] = heroi["notas"][-20:]
+    return ""
+
+
+def guardar_item(heroi, item):
+    if item["id"] not in heroi["equipados"]:
+        return
+    retirar_ganhos(heroi, item["ganhos"])
+    heroi["equipados"] = [item_id for item_id in heroi["equipados"] if item_id != item["id"]]
+
+
+def equipar_item(heroi, item):
+    """Equipa a peça, ou guarda-a se já estiver posta. Uma arma de cada vez."""
+    if item.get("tipo") != "unico":
+        return "Isso não se equipa."
+    if item["id"] not in heroi["itens"]:
+        return "Não tens isso."
+    if item["id"] in heroi["equipados"]:
+        guardar_item(heroi, item)
+        heroi["notas"].append(f"Guardaste {item['compra']}.")
+        heroi["notas"] = heroi["notas"][-20:]
+        return ""
+    outro = None
+    for item_id in heroi["equipados"]:
+        candidato = MERCADO_POR_ID.get(item_id)
+        if candidato and candidato.get("slot") == item["slot"]:
+            outro = candidato
+            break
+    if outro:
+        guardar_item(heroi, outro)
+    aplicar_ganhos(heroi, item["ganhos"])
+    heroi["equipados"].append(item["id"])
+    nota = f"Equipaste {item['compra']}."
+    if outro:
+        nota = f"Guardaste {outro['compra']}. {nota}"
     heroi["notas"].append(nota)
     heroi["notas"] = heroi["notas"][-20:]
     return ""
@@ -1031,6 +1114,24 @@ def api_lutar():
         heroi["combate"] = registo
         heroi["notas"].extend(notas)
         heroi["notas"] = heroi["notas"][-20:]
+        gravar(conn, heroi)
+        return responder(heroi)
+
+    return com_heroi(fazer)
+
+
+@app.post("/api/equipar")
+def equipar():
+    def fazer(conn, heroi):
+        if heroi is None:
+            return responder(None, "Ainda não há herói.", 400)
+        dados = request.get_json(silent=True) or {}
+        item = MERCADO_POR_ID.get(dados.get("item"))
+        if item is None:
+            return responder(heroi, "Não tens isso.", 400)
+        erro = equipar_item(heroi, item)
+        if erro:
+            return responder(heroi, erro, 400)
         gravar(conn, heroi)
         return responder(heroi)
 

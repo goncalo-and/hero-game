@@ -267,11 +267,13 @@
         z-index: 2;
         height: auto;
         flex-direction: row;
+        flex-wrap: wrap;
         padding: 0.65rem 0.7rem;
         background: #12100e;
         border-right: 0;
         border-bottom: 1px solid #2c261f;
       }
+      .menu button { width: auto; flex: 1 1 auto; }
       .mod.hp { font-size: 0.95rem; }
     }
   </style>
@@ -298,7 +300,8 @@
           if (!h) return;
           const acordou = h.pv <= 0 && this.pvAtual() > 0;
           if (!h.ocupado_tipo) {
-            if (!acordou) return;
+            const libertou = h.luta && !h.pode_agir && this.podeAgir();
+            if (!acordou && !libertou) return;
           } else if (h.ocupado_tipo === "trabalho") {
             if (this.staminaAtual() > 0) return;
           } else {
@@ -350,9 +353,11 @@
         criar() { return this.accao("/api/criar", { nome: this.nome }); },
         treinar(id) { return this.accao("/api/treinar", { treino: id }); },
         cancelar() { return this.accao("/api/cancelar"); },
-        lutar() { return this.accao("/api/lutar"); },
+        lutar(id) { return this.accao("/api/lutar", { oponente: id }); },
+        turno(acao) { return this.accao("/api/turno", { acao }); },
         descansar() { return this.accao("/api/descansar"); },
         comprar(id) { return this.accao("/api/comprar", { item: id }); },
+        vender(id) { return this.accao("/api/vender", { item: id }); },
         equipar(id) { return this.accao("/api/equipar", { item: id }); },
         trabalhar() { return this.accao("/api/trabalhar"); },
         pararTrabalho() { return this.accao("/api/parar-trabalho"); },
@@ -416,7 +421,17 @@
         },
         podeTreinar(custo) {
           const h = this.heroi;
-          return !!h && !h.ocupado_tipo && this.staminaAtual() > 0;
+          return !!h && !h.ocupado_tipo && !h.luta && this.staminaAtual() > 0;
+        },
+        podeEnfrentar() {
+          const h = this.heroi;
+          return !!h && !h.luta && !h.ocupado_tipo && this.pvAtual() > 0;
+        },
+        podeAgir() {
+          const h = this.heroi;
+          if (!h || !h.luta || h.ocupado_tipo) return false;
+          if (this.pvAtual() <= 0) return false;
+          return this.staminaAtual() >= (Number(h.turno_stamina) || 0);
         },
       };
     }
@@ -426,6 +441,7 @@
   <div class="moldura" x-data="jogo()" x-init="init()" x-cloak :class="heroi ? 'com-menu' : ''">
     <nav class="menu" x-show="heroi" aria-label="Secções">
       <button type="button" :class="ecra === 'treinos' ? 'ativo' : ''" @click="ecra = 'treinos'">Treinos</button>
+      <button type="button" :class="ecra === 'lutas' ? 'ativo' : ''" @click="ecra = 'lutas'">Lutas</button>
       <button type="button" :class="ecra === 'itens' ? 'ativo' : ''" @click="ecra = 'itens'">Itens</button>
       <button type="button" :class="ecra === 'mercado' ? 'ativo' : ''" @click="ecra = 'mercado'">Mercado</button>
     </nav>
@@ -498,21 +514,9 @@
                   <div class="nome-treino">Trabalho</div>
                   <div class="efeito" x-text="heroi.trabalho_ritmo"></div>
                 </div>
-                <button type="button" @click="heroi.ocupado_tipo === 'trabalho' ? pararTrabalho() : trabalhar()" :disabled="(heroi.ocupado_tipo && heroi.ocupado_tipo !== 'trabalho') || (heroi.ocupado_tipo !== 'trabalho' && staminaAtual() <= 0)" x-text="heroi.ocupado_tipo === 'trabalho' ? 'Cancelar' : 'Trabalhar'"></button>
+                <button type="button" @click="heroi.ocupado_tipo === 'trabalho' ? pararTrabalho() : trabalhar()" :disabled="!!heroi.luta || (heroi.ocupado_tipo && heroi.ocupado_tipo !== 'trabalho') || (heroi.ocupado_tipo !== 'trabalho' && staminaAtual() <= 0)" x-text="heroi.ocupado_tipo === 'trabalho' ? 'Cancelar' : 'Trabalhar'"></button>
               </div>
             </div>
-          </section>
-
-          <div class="accoes" style="margin-top: 0.8rem">
-            <button class="lutar" type="button" @click="lutar()" :disabled="!heroi.pode_lutar">Lutar</button>
-            <button type="button" @click="descansar()" :disabled="!heroi.pode_descansar" x-text="textoDescanso()"></button>
-          </div>
-
-          <section class="cartao" x-show="heroi.combate.length">
-            <h2 class="sec-titulo">Última luta</h2>
-            <template x-for="(linha, i) in heroi.combate" :key="i">
-              <p class="linha" :class="linha.tipo" x-text="linha.texto"></p>
-            </template>
           </section>
 
           <section class="cartao">
@@ -523,6 +527,46 @@
                 <li x-text="nota"></li>
               </template>
             </ul>
+          </section>
+          </div>
+
+          <div x-show="ecra === 'lutas'">
+          <section class="cartao" x-show="heroi.luta">
+            <h2 class="sec-titulo">Luta</h2>
+            <div class="treino">
+              <div class="nome-treino" x-text="heroi.luta && heroi.luta.nome"></div>
+              <div class="mod hp" x-show="heroi.luta" x-text="heroi.luta ? (textoNumero(heroi.luta.hp) + '/' + textoNumero(heroi.luta.hp_max) + ' HP') : ''"></div>
+              <div class="barra pv" x-show="heroi.luta"><span :style="heroi.luta ? ('width:' + pct(heroi.luta.hp, heroi.luta.hp_max) + '%') : ''"></span></div>
+              <div class="efeito" x-show="heroi.luta" x-text="heroi.luta ? ('acerto ' + heroi.luta.acerto + '% · fuga ' + heroi.luta.fuga + '%') : ''"></div>
+            </div>
+            <p class="vazio">Cada turno gasta 5 ⚡.</p>
+            <div class="accoes">
+              <button class="lutar" type="button" @click="turno('atacar')" :disabled="!podeAgir()">Atacar</button>
+              <button type="button" @click="turno('fugir')" :disabled="!podeAgir()" x-text="heroi.luta ? ('Fugir · ' + heroi.luta.fuga + '%') : 'Fugir'"></button>
+            </div>
+          </section>
+
+          <section class="cartao" x-show="!heroi.luta">
+            <h2 class="sec-titulo">Lutas</h2>
+            <template x-for="oponente in heroi.oponentes" :key="oponente.id">
+              <div class="treino">
+                <div class="treino-linha">
+                  <div>
+                    <div class="nome-treino" x-text="oponente.nome"></div>
+                    <div class="efeito" x-text="oponente.forca + ' Força · ' + oponente.destreza + ' Agilidade · ' + oponente.hp + ' HP · acerto ' + oponente.acerto + '% · +' + oponente.ouro + ' ouro · +' + oponente.progresso + ' Força, Agilidade e HP'"></div>
+                  </div>
+                  <button type="button" @click="lutar(oponente.id)" :disabled="!podeEnfrentar()">Enfrentar</button>
+                </div>
+              </div>
+            </template>
+            <button type="button" class="largo" @click="descansar()" :disabled="!heroi.pode_descansar" x-text="textoDescanso()"></button>
+          </section>
+
+          <section class="cartao" x-show="heroi.combate.length">
+            <h2 class="sec-titulo" x-text="heroi.luta ? 'Turno' : 'Última luta'"></h2>
+            <template x-for="(linha, i) in heroi.combate" :key="i">
+              <p class="linha" :class="linha.tipo" x-text="linha.texto"></p>
+            </template>
           </section>
           </div>
 
@@ -551,7 +595,7 @@
                     <div class="nome-treino" x-text="item.nome"></div>
                     <div class="efeito" x-text="item.efeito"></div>
                   </div>
-                  <button type="button" @click="comprar(item.id)" :disabled="!item.pode" x-text="item.teu ? 'Tens' : item.preco + ' 💰'"></button>
+                  <button type="button" @click="item.teu ? vender(item.id) : comprar(item.id)" :disabled="!item.teu && !item.pode" x-text="item.teu ? ('Vender ' + item.venda + ' 💰') : (item.preco + ' 💰')"></button>
                 </div>
               </div>
             </template>

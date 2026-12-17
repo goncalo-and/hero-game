@@ -1,7 +1,7 @@
 # Correr: python app.py  →  http://127.0.0.1:5070
 """Herói persistente. Treinas atributos, descansas e lutas contra outros.
 
-A luta resolve-se na hora com um d20, no estilo de D&D.
+A luta é por turnos. Cada ação gasta stamina, e podes tentar fugir.
 O treino e o descanso demoram tempo real e acabam mesmo com o separador fechado.
 
 O equilíbrio está nas constantes abaixo.
@@ -32,6 +32,8 @@ MAX_RONDAS = 20
 # O cardio sobe este máximo; a velocidade de recuperação fica na mesma.
 STAMINA_MAX = 100.0
 STAMINA_POR_SEGUNDO = STAMINA_MAX / 360.0
+# Cada ataque ou tentativa de fuga gasta isto. A barra base dá para vinte turnos.
+TURNO_STAMINA = 5.0
 
 # O treino não tem prazo: corre até a stamina chegar a zero, ou até ser cancelado.
 # `por_segundo` é o ganho real. `gasto` é a stamina gasta por segundo.
@@ -90,7 +92,8 @@ TREINOS = (
 )
 TREINOS_POR_ID = {treino["id"]: treino for treino in TREINOS}
 
-# A vitória dá 8 de ouro. As peças únicas só se compram uma vez.
+# As peças únicas só se compram uma vez.
+# Vender devolve metade do preço. Se estiver equipada, o bónus sai.
 MERCADO = (
     {
         "id": "pocao",
@@ -108,6 +111,15 @@ MERCADO = (
         "preco": 8,
         "tipo": "stamina",
         "quantidade": 40,
+    },
+    {
+        "id": "refeicao",
+        "nome": "Refeição",
+        "compra": "a Refeição",
+        "efeito": "Enche a stamina",
+        "preco": 16,
+        "tipo": "stamina",
+        "quantidade": 10000,
     },
     {
         "id": "faca",
@@ -143,6 +155,17 @@ MERCADO = (
         "ganhos": {"forca": 5, "destreza": 8},
     },
     {
+        "id": "machado",
+        "nome": "Machado",
+        "compra": "o Machado",
+        "efeito": "+16 Força",
+        "preco": 64,
+        "tipo": "unico",
+        "slot": "arma",
+        "slot_nome": "Arma",
+        "ganhos": {"forca": 16},
+    },
+    {
         "id": "botas",
         "nome": "Botas silenciosas",
         "compra": "as Botas silenciosas",
@@ -164,10 +187,64 @@ MERCADO = (
         "slot_nome": "Corpo",
         "ganhos": {"armadura": 4},
     },
+    {
+        "id": "peitoral",
+        "nome": "Peitoral",
+        "compra": "o Peitoral",
+        "efeito": "+7 Armadura",
+        "preco": 56,
+        "tipo": "unico",
+        "slot": "corpo",
+        "slot_nome": "Corpo",
+        "ganhos": {"armadura": 7},
+    },
+    {
+        "id": "elmo",
+        "nome": "Elmo",
+        "compra": "o Elmo",
+        "efeito": "+3 Armadura",
+        "preco": 24,
+        "tipo": "unico",
+        "slot": "cabeca",
+        "slot_nome": "Cabeça",
+        "ganhos": {"armadura": 3},
+    },
+    {
+        "id": "luvas",
+        "nome": "Luvas de luta",
+        "compra": "as Luvas de luta",
+        "efeito": "+4 Força e +6 Agilidade",
+        "preco": 36,
+        "tipo": "unico",
+        "slot": "maos",
+        "slot_nome": "Mãos",
+        "ganhos": {"forca": 4, "destreza": 6},
+    },
+    {
+        "id": "cinto",
+        "nome": "Cinto",
+        "compra": "o Cinto",
+        "efeito": "+6 HP",
+        "preco": 40,
+        "tipo": "unico",
+        "slot": "cintura",
+        "slot_nome": "Cintura",
+        "ganhos": {"constituicao": 6},
+    },
+    {
+        "id": "amuleto",
+        "nome": "Amuleto",
+        "compra": "o Amuleto",
+        "efeito": "+40 de stamina máxima",
+        "preco": 28,
+        "tipo": "unico",
+        "slot": "pescoco",
+        "slot_nome": "Pescoço",
+        "ganhos": {"stamina_max": 40},
+    },
 )
 MERCADO_POR_ID = {item["id"]: item for item in MERCADO}
 
-OURO_VITORIA = 8
 # Trabalho: 1 de ouro a cada 10 segundos. A stamina desce 5 vezes mais devagar que o cardio.
 OURO_POR_SEGUNDO = 0.1
 TRABALHO_STAMINA_POR_SEGUNDO = 0.2
@@ -180,11 +257,18 @@ ATRIBUTOS = (
     ("destreza", "Agilidade"),
     ("constituicao", "HP"),
 )
-NOMES_INIMIGOS = (
-    "Aldric", "Mira", "Torin", "Sera", "Bram", "Lira",
-    "Kael", "Nessa", "Otto", "Iria", "Dun", "Vespera",
-    "Rui", "Tália", "Casper", "Nila", "Hugo", "Elara",
+# Os ajustes são face ao herói. O ouro e o progresso são o que a vitória paga.
+# O progresso soma-se a Força, Agilidade e HP. A lista vai do mais fraco ao mais perigoso.
+OPONENTES = (
+    {"id": "rato", "nome": "Rato", "forca": -8, "destreza": -6, "constituicao": -4, "ouro": 4, "progresso": 0.05},
+    {"id": "lobo", "nome": "Lobo", "forca": -4, "destreza": -3, "constituicao": -2, "ouro": 6, "progresso": 0.08},
+    {"id": "zumbi", "nome": "Zumbi", "forca": -2, "destreza": -1, "constituicao": -1, "ouro": 8, "progresso": 0.1},
+    {"id": "esqueleto", "nome": "Esqueleto", "forca": 0, "destreza": 0, "constituicao": 0, "ouro": 10, "progresso": 0.12},
+    {"id": "aranha", "nome": "Aranha gigante", "forca": 3, "destreza": 2, "constituicao": 2, "ouro": 14, "progresso": 0.16},
+    {"id": "troll", "nome": "Troll", "forca": 6, "destreza": 3, "constituicao": 4, "ouro": 18, "progresso": 0.2},
+    {"id": "dragao", "nome": "Dragão", "forca": 10, "destreza": 5, "constituicao": 6, "ouro": 24, "progresso": 0.3},
 )
+OPONENTES_POR_ID = {oponente["id"]: oponente for oponente in OPONENTES}
 NOME_RE = re.compile(r"^[0-9A-Za-zÀ-ÿ' -]{2,24}$")
 
 app = Flask(__name__)
@@ -302,8 +386,24 @@ def fracao_treino(heroi, agora=None):
     return min(1.0, max(0.0, feito / total))
 
 
-def classe_armadura(destreza):
-    return 10 + modificador(destreza)
+def probabilidade_acerto(agilidade, agilidade_deles):
+    """Acertas na proporção da tua agilidade face à soma das duas."""
+    minha = max(0.0, float(agilidade))
+    deles = max(0.0, float(agilidade_deles))
+    total = minha + deles
+    if total <= 0:
+        return 0.5
+    return minha / total
+
+
+def probabilidade_fuga(agilidade, agilidade_deles):
+    """Metade, mais a diferença das agilidades a dividir pela soma."""
+    minha = max(0.0, float(agilidade))
+    deles = max(0.0, float(agilidade_deles))
+    total = minha + deles
+    if total <= 0:
+        return 0.5
+    return min(1.0, max(0.0, 0.5 + (minha - deles) / total))
 
 
 def dano_do_atributo_antigo(forca):
@@ -335,19 +435,15 @@ def aplicar_dano(dano, armadura):
 
 
 def atacar(atacante, defensor, registo):
-    rolagem = random.randint(1, 20)
-    ca = classe_armadura(defensor["destreza"])
     quem = "tu" if atacante["eu"] else "inimigo"
     sujeito = "Tu" if atacante["eu"] else atacante["nome"]
-
-    if rolagem == 1 or (rolagem != 20 and rolagem < ca):
+    sorte = random.random()
+    if sorte >= probabilidade_acerto(atacante["destreza"], defensor["destreza"]):
         verbo = "falhas" if atacante["eu"] else "falha"
         registo.append(linha(f"{sujeito} {verbo}.", quem))
         return
 
     dano = atacante["forca"]
-    if rolagem == 20:
-        dano *= 2
     sofrido, anulado = aplicar_dano(dano, defensor.get("armadura") or 0)
     defensor["pv"] = max(0, defensor["pv"] - sofrido)
     if atacante["eu"]:
@@ -363,85 +459,147 @@ def atacar(atacante, defensor, registo):
         verbo = "causas" if atacante["eu"] else "causa"
         golpe = f"{verbo} {texto_numero(sofrido)}"
 
-    if rolagem == 20:
-        if atacante["eu"]:
-            registo.append(linha(f"Tu fazes um crítico e {golpe}. {resto}", quem))
-        else:
-            registo.append(linha(f"{sujeito} faz um crítico e {golpe}. {resto}", quem))
-    elif atacante["eu"]:
+    if atacante["eu"]:
         registo.append(linha(f"Tu acertas e {golpe}. {resto}", quem))
     else:
         registo.append(linha(f"{sujeito} acerta e {golpe}. {resto}", quem))
 
 
-def stat_inimigo(valor):
-    """Alguém da tua liga, em geral um pouco abaixo do teu atributo."""
-    return max(1, valor + random.randint(-2, 1))
+def stat_oponente(base, ajuste):
+    return max(1, int(float(base) + ajuste))
 
 
-def escolher_inimigo(heroi):
-    opcoes = [nome for nome in NOMES_INIMIGOS if nome.lower() != heroi["nome"].lower()]
-    nome = random.choice(opcoes)
-    forca = stat_inimigo(heroi["forca"])
-    destreza = stat_inimigo(heroi["destreza"])
-    constituicao = stat_inimigo(heroi["constituicao"])
-    return novo_lutador(nome, forca, destreza, constituicao, pv_maximo(constituicao))
+def ficha_oponente(heroi, oponente):
+    forca = stat_oponente(heroi["forca"], oponente["forca"])
+    destreza = stat_oponente(heroi["destreza"], oponente["destreza"])
+    constituicao = stat_oponente(heroi["constituicao"], oponente["constituicao"])
+    return novo_lutador(oponente["nome"], forca, destreza, constituicao, pv_maximo(constituicao))
 
 
-def lutar(heroi):
-    """Resolve um combate. Muda a defesa e o ouro do herói. Devolve o registo."""
+def ganhos_da_vitoria(oponente):
+    valor = oponente["progresso"]
+    return {"forca": valor, "destreza": valor, "constituicao": valor}
+
+
+def lista_oponentes(heroi):
+    lista = []
+    for oponente in OPONENTES:
+        if oponente["nome"].lower() == heroi["nome"].lower():
+            continue
+        ficha = ficha_oponente(heroi, oponente)
+        lista.append({
+            "id": oponente["id"],
+            "nome": oponente["nome"],
+            "forca": ficha["forca"],
+            "destreza": ficha["destreza"],
+            "hp": ficha["pv"],
+            "ouro": oponente["ouro"],
+            "progresso": texto_numero(oponente["progresso"]),
+            "acerto": int(round(100 * probabilidade_acerto(heroi["destreza"], ficha["destreza"]))),
+        })
+    return lista
+
+
+def lutador_heroi(heroi):
     tu = novo_lutador(
         "Tu", heroi["forca"], heroi["destreza"], heroi["constituicao"], heroi["pv"], heroi.get("armadura") or 0
     )
     tu["eu"] = True
-    inimigo = escolher_inimigo(heroi)
-    registo = [
-        linha(
-            f"Enfrentas {inimigo['nome']} ({texto_numero(inimigo['pv'])} HP).",
-            "sistema",
-        )
-    ]
+    return tu
 
-    ini_tu = random.randint(1, 20) + modificador(tu["destreza"])
-    ini_ele = random.randint(1, 20) + modificador(inimigo["destreza"])
-    tu_primeiro = ini_tu >= ini_ele
-    if tu_primeiro:
-        registo.append(linha(f"Iniciativa: tu {ini_tu}, {inimigo['nome']} {ini_ele}. Atacas primeiro.", "sistema"))
-    else:
-        registo.append(linha(f"Iniciativa: tu {ini_tu}, {inimigo['nome']} {ini_ele}. {inimigo['nome']} ataca primeiro.", "sistema"))
 
-    ordem = (tu, inimigo) if tu_primeiro else (inimigo, tu)
-    for _ in range(MAX_RONDAS):
-        if tu["pv"] <= 0 or inimigo["pv"] <= 0:
-            break
-        for atacante in ordem:
-            if atacante["pv"] <= 0:
-                continue
-            defensor = inimigo if atacante["eu"] else tu
-            atacar(atacante, defensor, registo)
-            if defensor["pv"] <= 0:
-                break
+def lutador_da_luta(luta):
+    return novo_lutador(
+        luta["nome"], luta["forca"], luta["destreza"], luta["constituicao"], luta["pv"], luta.get("armadura") or 0
+    )
 
-    heroi["pv"] = tu["pv"]
-    notas = []
+
+def acrescentar_combate(heroi, registo):
+    heroi["combate"].extend(registo)
+    heroi["combate"] = heroi["combate"][-40:]
+
+
+def fechar_luta(heroi, registo, notas):
+    acrescentar_combate(heroi, registo)
+    heroi["notas"].extend(notas)
+    heroi["notas"] = heroi["notas"][-20:]
+    heroi["luta"] = None
+
+
+def concluir_turno(heroi, luta, tu, inimigo, registo):
+    """Guarda o HP. Se alguém caiu, fecha a luta."""
+    heroi["pv"] = max(0, tu["pv"])
+    luta["pv"] = max(0, inimigo["pv"])
     if inimigo["pv"] <= 0:
-        definir_ouro(heroi, ouro_total(heroi) + OURO_VITORIA)
+        ganhos = ganhos_da_vitoria(luta)
+        aplicar_ganhos(heroi, ganhos)
+        definir_ouro(heroi, ouro_total(heroi) + luta["ouro"])
+        subida = descrever_ganhos(ganhos)
         registo.append(linha(
-            f"Vitória. +{OURO_VITORIA} ouro. Ficas com {texto_numero(heroi['pv'])}/{texto_numero(pv_maximo(heroi['constituicao']))} HP.",
+            f"Vitória. +{luta['ouro']} ouro. {subida}. Ficas com {texto_numero(heroi['pv'])}/{texto_numero(pv_maximo(heroi['constituicao']))} HP.",
             "vitoria",
         ))
-        notas.append(f"Vitória contra {inimigo['nome']}. +{OURO_VITORIA} ouro.")
-    elif tu["pv"] <= 0:
+        fechar_luta(heroi, registo, [f"Vitória contra {luta['nome']}. +{luta['ouro']} ouro. {subida}."])
+        return
+    if tu["pv"] <= 0:
         heroi["pv"] = 0
         registo.append(linha("Derrota. Ficas inconsciente.", "derrota"))
-        notas.append(f"Derrota contra {inimigo['nome']}.")
-    else:
-        registo.append(linha(
-            f"Empate. A luta acaba sem vencedor. Ficas com {texto_numero(heroi['pv'])}/{texto_numero(pv_maximo(heroi['constituicao']))} HP.",
-            "empate",
-        ))
-        notas.append(f"Empate contra {inimigo['nome']}.")
-    return registo, notas
+        fechar_luta(heroi, registo, [f"Derrota contra {luta['nome']}."])
+        return
+    heroi["luta"] = luta
+    acrescentar_combate(heroi, registo)
+
+
+def iniciar_luta(heroi, oponente):
+    inimigo = ficha_oponente(heroi, oponente)
+    heroi["luta"] = {
+        "id": oponente["id"],
+        "nome": inimigo["nome"],
+        "forca": inimigo["forca"],
+        "destreza": inimigo["destreza"],
+        "constituicao": inimigo["constituicao"],
+        "armadura": inimigo["armadura"],
+        "pv": inimigo["pv"],
+        "pv_max": inimigo["pv_max"],
+        "ouro": oponente["ouro"],
+        "progresso": oponente["progresso"],
+    }
+    heroi["combate"] = [linha(
+        f"Enfrentas {inimigo['nome']} ({texto_numero(inimigo['pv'])} HP).",
+        "sistema",
+    )]
+
+
+def gastar_turno(heroi):
+    if heroi["stamina"] < TURNO_STAMINA:
+        return "Não tens stamina que chegue."
+    heroi["stamina"] = round(heroi["stamina"] - TURNO_STAMINA, 3)
+    return ""
+
+
+def turno_atacar(heroi):
+    luta = heroi["luta"]
+    tu = lutador_heroi(heroi)
+    inimigo = lutador_da_luta(luta)
+    registo = []
+    atacar(tu, inimigo, registo)
+    if inimigo["pv"] > 0:
+        atacar(inimigo, tu, registo)
+    concluir_turno(heroi, luta, tu, inimigo, registo)
+
+
+def turno_fugir(heroi):
+    luta = heroi["luta"]
+    tu = lutador_heroi(heroi)
+    inimigo = lutador_da_luta(luta)
+    registo = []
+    if random.random() < probabilidade_fuga(heroi["destreza"], luta["destreza"]):
+        registo.append(linha(f"Fugiste de {luta['nome']}.", "sistema"))
+        fechar_luta(heroi, registo, [f"Fugiste de {luta['nome']}."])
+        return
+    registo.append(linha("Não conseguiste fugir.", "sistema"))
+    atacar(inimigo, tu, registo)
+    concluir_turno(heroi, luta, tu, inimigo, registo)
 
 
 def aplicar_ganhos(heroi, ganhos):
@@ -614,6 +772,22 @@ def inventario_publico(heroi):
     return lista
 
 
+def luta_publica(heroi):
+    luta = heroi.get("luta")
+    if not luta:
+        return None
+    return {
+        "id": luta["id"],
+        "nome": luta["nome"],
+        "forca": luta["forca"],
+        "destreza": luta["destreza"],
+        "hp": luta["pv"],
+        "hp_max": luta["pv_max"],
+        "acerto": int(round(100 * probabilidade_acerto(heroi["destreza"], luta["destreza"]))),
+        "fuga": int(round(100 * probabilidade_fuga(heroi["destreza"], luta["destreza"]))),
+    }
+
+
 def estado_publico(heroi):
     if heroi is None:
         return None
@@ -656,6 +830,7 @@ def estado_publico(heroi):
                 "nome": item["nome"],
                 "efeito": item["efeito"],
                 "preco": item["preco"],
+                "venda": preco_venda(item),
                 "teu": item["tipo"] == "unico" and item["id"] in heroi["itens"],
                 "pode": pode_comprar(heroi, item),
             }
@@ -675,9 +850,13 @@ def estado_publico(heroi):
         "ocupado_alvo": heroi["ocupado_alvo"],
         "ocupado_ate": heroi["ocupado_ate"],
         "ocupado_total": heroi["ocupado_total"],
-        "pode_treinar": not ocupado and heroi["stamina"] > 0,
-        "pode_lutar": not ocupado and heroi["pv"] > 0,
-        "pode_descansar": not ocupado and heroi["pv"] < pv_max,
+        "pode_treinar": not ocupado and not heroi.get("luta") and heroi["stamina"] > 0,
+        "pode_lutar": not ocupado and not heroi.get("luta") and heroi["pv"] > 0,
+        "pode_agir": bool(heroi.get("luta")) and not ocupado and heroi["pv"] > 0 and heroi["stamina"] >= TURNO_STAMINA,
+        "turno_stamina": TURNO_STAMINA,
+        "luta": luta_publica(heroi),
+        "oponentes": lista_oponentes(heroi),
+        "pode_descansar": not ocupado and not heroi.get("luta") and heroi["pv"] < pv_max,
         "combate": heroi["combate"],
         "notas": list(reversed(heroi["notas"])),
     }
@@ -787,6 +966,8 @@ def init_db():
         conn.execute("ALTER TABLE heroi ADD COLUMN equipados TEXT NOT NULL DEFAULT '[]'")
         # O bónus destas peças já está nos stats. Ficam equipadas para não contar outra vez.
         conn.execute("UPDATE heroi SET equipados = itens")
+    if "luta" not in colunas:
+        conn.execute("ALTER TABLE heroi ADD COLUMN luta TEXT NOT NULL DEFAULT ''")
     conn.commit()
     conn.close()
 
@@ -803,6 +984,8 @@ def ler_heroi(conn):
     heroi["armadura"] = float(heroi.get("armadura") or 0)
     heroi["ouro_frac"] = float(heroi.get("ouro_frac") or 0)
     heroi["pv_em"] = float(heroi.get("pv_em") or 0)
+    bruto = heroi.get("luta") or ""
+    heroi["luta"] = json.loads(bruto) if bruto else None
     return heroi
 
 
@@ -814,7 +997,7 @@ def gravar(conn, heroi):
             pv = ?, ouro = ?, ocupado_ate = ?, ocupado_total = ?, ocupado_tipo = ?,
             ocupado_alvo = ?, combate = ?, notas = ?, stamina = ?, stamina_em = ?,
             stamina_max = ?, stamina_taxa = ?, itens = ?, armadura = ?, ouro_frac = ?, pv_em = ?,
-            equipados = ?
+            equipados = ?, luta = ?
         WHERE id = 1
         """,
         (
@@ -830,6 +1013,7 @@ def gravar(conn, heroi):
             heroi.get("ouro_frac") or 0,
             heroi.get("pv_em") or 0,
             json.dumps(heroi.get("equipados") or [], ensure_ascii=False),
+            json.dumps(heroi["luta"], ensure_ascii=False) if heroi.get("luta") else "",
         ),
     )
 
@@ -866,6 +1050,28 @@ def pode_comprar(heroi, item):
     if item["tipo"] == "stamina" and heroi["stamina"] >= teto - 0.05:
         return False
     return True
+
+
+def preco_venda(item):
+    """O mercado fica com metade. Consumíveis não se vendem."""
+    if item["tipo"] != "unico":
+        return 0
+    return item["preco"] // 2
+
+
+def vender_item(heroi, item):
+    """Tira a peça, mesmo equipada, e paga metade do preço."""
+    if item["tipo"] != "unico":
+        return "Isso não se vende."
+    if item["id"] not in heroi["itens"]:
+        return "Não tens isso."
+    guardar_item(heroi, item)
+    heroi["itens"] = [item_id for item_id in heroi["itens"] if item_id != item["id"]]
+    valor = preco_venda(item)
+    definir_ouro(heroi, ouro_total(heroi) + valor)
+    heroi["notas"].append(f"Vendeste {item['compra']}. +{texto_numero(valor)} ouro.")
+    heroi["notas"] = heroi["notas"][-20:]
+    return ""
 
 
 def comprar_item(heroi, item):
@@ -994,6 +1200,8 @@ def trabalhar():
             return responder(None, "Ainda não há herói.", 400)
         if heroi["ocupado_tipo"]:
             return responder(heroi, "Já estás ocupado.", 400)
+        if heroi.get("luta"):
+            return responder(heroi, "Estás numa luta.", 400)
         if heroi["stamina"] <= 0:
             return responder(heroi, "Não tens stamina.", 400)
         heroi["ocupado_tipo"] = "trabalho"
@@ -1028,6 +1236,8 @@ def treinar():
             return responder(None, "Ainda não há herói.", 400)
         if heroi["ocupado_tipo"]:
             return responder(heroi, "Já estás ocupado.", 400)
+        if heroi.get("luta"):
+            return responder(heroi, "Estás numa luta.", 400)
         dados = request.get_json(silent=True) or {}
         treino = TREINOS_POR_ID.get(dados.get("treino"))
         if treino is None:
@@ -1089,6 +1299,8 @@ def descansar():
             return responder(None, "Ainda não há herói.", 400)
         if heroi["ocupado_tipo"]:
             return responder(heroi, "Já estás ocupado.", 400)
+        if heroi.get("luta"):
+            return responder(heroi, "Estás numa luta.", 400)
         if heroi["pv"] >= pv_maximo(heroi["constituicao"]):
             return responder(heroi, "Já estás com o HP no máximo.", 400)
         heroi["ocupado_tipo"] = "descanso"
@@ -1108,12 +1320,41 @@ def api_lutar():
             return responder(None, "Ainda não há herói.", 400)
         if heroi["ocupado_tipo"]:
             return responder(heroi, "Já estás ocupado.", 400)
+        if heroi.get("luta"):
+            return responder(heroi, "Já estás numa luta.", 400)
         if heroi["pv"] <= 0:
             return responder(heroi, "Estás inconsciente. Descansa para voltar a lutar.", 400)
-        registo, notas = lutar(heroi)
-        heroi["combate"] = registo
-        heroi["notas"].extend(notas)
-        heroi["notas"] = heroi["notas"][-20:]
+        dados = request.get_json(silent=True) or {}
+        oponente = OPONENTES_POR_ID.get(dados.get("oponente"))
+        if oponente is None or oponente["nome"].lower() == heroi["nome"].lower():
+            return responder(heroi, "Escolhe um adversário.", 400)
+        iniciar_luta(heroi, oponente)
+        gravar(conn, heroi)
+        return responder(heroi)
+
+    return com_heroi(fazer)
+
+
+@app.post("/api/turno")
+def api_turno():
+    def fazer(conn, heroi):
+        if heroi is None:
+            return responder(None, "Ainda não há herói.", 400)
+        if not heroi.get("luta"):
+            return responder(heroi, "Não estás numa luta.", 400)
+        if heroi["pv"] <= 0:
+            return responder(heroi, "Estás inconsciente. Descansa para voltar a lutar.", 400)
+        dados = request.get_json(silent=True) or {}
+        acao = dados.get("acao")
+        if acao not in ("atacar", "fugir"):
+            return responder(heroi, "Escolhe atacar ou fugir.", 400)
+        erro = gastar_turno(heroi)
+        if erro:
+            return responder(heroi, erro, 400)
+        if acao == "atacar":
+            turno_atacar(heroi)
+        else:
+            turno_fugir(heroi)
         gravar(conn, heroi)
         return responder(heroi)
 
@@ -1130,6 +1371,24 @@ def equipar():
         if item is None:
             return responder(heroi, "Não tens isso.", 400)
         erro = equipar_item(heroi, item)
+        if erro:
+            return responder(heroi, erro, 400)
+        gravar(conn, heroi)
+        return responder(heroi)
+
+    return com_heroi(fazer)
+
+
+@app.post("/api/vender")
+def vender():
+    def fazer(conn, heroi):
+        if heroi is None:
+            return responder(None, "Ainda não há herói.", 400)
+        dados = request.get_json(silent=True) or {}
+        item = MERCADO_POR_ID.get(dados.get("item"))
+        if item is None:
+            return responder(heroi, "Isso não se vende.", 400)
+        erro = vender_item(heroi, item)
         if erro:
             return responder(heroi, erro, 400)
         gravar(conn, heroi)

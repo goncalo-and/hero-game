@@ -2,7 +2,7 @@
 """Herói persistente. Treinas atributos, descansas e lutas contra outros.
 
 A luta é por turnos. Cada ação gasta stamina, e podes tentar fugir.
-O treino e o descanso demoram tempo real e acabam mesmo com o separador fechado.
+O treino, o ofício e o descanso demoram tempo real e acabam mesmo com o separador fechado.
 
 O equilíbrio está nas constantes abaixo.
 """
@@ -99,7 +99,7 @@ MERCADO = (
         "id": "pocao",
         "nome": "Poção",
         "compra": "a Poção",
-        "efeito": "Enche o HP",
+        "efeito": "Enche ❤️",
         "preco": 8,
         "tipo": "cura",
     },
@@ -107,7 +107,7 @@ MERCADO = (
         "id": "cantil",
         "nome": "Cantil",
         "compra": "o Cantil",
-        "efeito": "+40 stamina",
+        "efeito": "+40 ⚡",
         "preco": 8,
         "tipo": "stamina",
         "quantidade": 40,
@@ -116,7 +116,7 @@ MERCADO = (
         "id": "refeicao",
         "nome": "Refeição",
         "compra": "a Refeição",
-        "efeito": "Enche a stamina",
+        "efeito": "Enche ⚡",
         "preco": 16,
         "tipo": "stamina",
         "quantidade": 10000,
@@ -125,7 +125,7 @@ MERCADO = (
         "id": "faca",
         "nome": "Faca de caça",
         "compra": "a Faca de caça",
-        "efeito": "+4 Força",
+        "efeito": "+4 💪",
         "preco": 16,
         "tipo": "unico",
         "slot": "arma",
@@ -136,7 +136,7 @@ MERCADO = (
         "id": "espada",
         "nome": "Espada",
         "compra": "a Espada",
-        "efeito": "+10 Força",
+        "efeito": "+10 💪",
         "preco": 40,
         "tipo": "unico",
         "slot": "arma",
@@ -147,7 +147,7 @@ MERCADO = (
         "id": "arco",
         "nome": "Arco",
         "compra": "o Arco",
-        "efeito": "+5 Força e +8 Agilidade",
+        "efeito": "+5 💪 +8 🏃",
         "preco": 40,
         "tipo": "unico",
         "slot": "arma",
@@ -158,7 +158,7 @@ MERCADO = (
         "id": "machado",
         "nome": "Machado",
         "compra": "o Machado",
-        "efeito": "+16 Força",
+        "efeito": "+16 💪",
         "preco": 64,
         "tipo": "unico",
         "slot": "arma",
@@ -169,7 +169,7 @@ MERCADO = (
         "id": "botas",
         "nome": "Botas silenciosas",
         "compra": "as Botas silenciosas",
-        "efeito": "+8 Agilidade",
+        "efeito": "+8 🏃",
         "preco": 24,
         "tipo": "unico",
         "slot": "pes",
@@ -180,7 +180,7 @@ MERCADO = (
         "id": "cota",
         "nome": "Cota de malha",
         "compra": "a Cota de malha",
-        "efeito": "+4 Armadura",
+        "efeito": "+4 🛡️",
         "preco": 32,
         "tipo": "unico",
         "slot": "corpo",
@@ -191,7 +191,7 @@ MERCADO = (
         "id": "peitoral",
         "nome": "Peitoral",
         "compra": "o Peitoral",
-        "efeito": "+7 Armadura",
+        "efeito": "+7 🛡️",
         "preco": 56,
         "tipo": "unico",
         "slot": "corpo",
@@ -202,7 +202,7 @@ MERCADO = (
         "id": "elmo",
         "nome": "Elmo",
         "compra": "o Elmo",
-        "efeito": "+3 Armadura",
+        "efeito": "+3 🛡️",
         "preco": 24,
         "tipo": "unico",
         "slot": "cabeca",
@@ -213,7 +213,7 @@ MERCADO = (
         "id": "luvas",
         "nome": "Luvas de luta",
         "compra": "as Luvas de luta",
-        "efeito": "+4 Força e +6 Agilidade",
+        "efeito": "+4 💪 +6 🏃",
         "preco": 36,
         "tipo": "unico",
         "slot": "maos",
@@ -224,7 +224,7 @@ MERCADO = (
         "id": "cinto",
         "nome": "Cinto",
         "compra": "o Cinto",
-        "efeito": "+6 HP",
+        "efeito": "+6 ❤️",
         "preco": 40,
         "tipo": "unico",
         "slot": "cintura",
@@ -235,7 +235,7 @@ MERCADO = (
         "id": "amuleto",
         "nome": "Amuleto",
         "compra": "o Amuleto",
-        "efeito": "+40 de stamina máxima",
+        "efeito": "+40 ⚡",
         "preco": 28,
         "tipo": "unico",
         "slot": "pescoco",
@@ -245,16 +245,435 @@ MERCADO = (
 )
 MERCADO_POR_ID = {item["id"]: item for item in MERCADO}
 
-# Trabalho: 1 de ouro a cada 10 segundos. A stamina desce 5 vezes mais devagar que o cardio.
-OURO_POR_SEGUNDO = 0.1
-TRABALHO_STAMINA_POR_SEGUNDO = 0.2
 # HP regenera sozinho: 1 ponto a cada 10 segundos, mesmo parado.
 HP_POR_SEGUNDO = 0.1
+
+# Cada sítio junta ofícios diferentes. Correm até a stamina acabar.
+# `gasto` é stamina por segundo.
+# Numa hora, a 100%, ganhas os stats recomendados e ouro igual à soma deles.
+# Para começar, cada stat tem de chegar a 25% do recomendado.
+SITIOS = (
+    {
+        "id": "taberna",
+        "nome": "Taberna",
+        "oficios": (
+            {
+                "id": "moco",
+                "nome": "Moço de recados",
+                "gasto": 0.2,
+                "recomendado": {"destreza": 16},
+            },
+            {
+                "id": "empregado",
+                "nome": "Empregado de mesa",
+                "gasto": 0.45,
+                "recomendado": {"destreza": 34},
+            },
+            {
+                "id": "assador",
+                "nome": "Assador",
+                "gasto": 0.8,
+                "recomendado": {"forca": 32, "constituicao": 28},
+            },
+            {
+                "id": "cozinheiro",
+                "nome": "Cozinheiro",
+                "gasto": 0.65,
+                "recomendado": {"inteligencia": 36, "constituicao": 30},
+            },
+            {
+                "id": "taberneiro",
+                "nome": "Taberneiro",
+                "gasto": 0.15,
+                "recomendado": {"inteligencia": 48},
+            },
+            {
+                "id": "seguranca",
+                "nome": "Segurança",
+                "gasto": 0.9,
+                "recomendado": {"forca": 44, "constituicao": 40},
+            },
+        ),
+    },
+    {
+        "id": "campo",
+        "nome": "Campo",
+        "oficios": (
+            {
+                "id": "ceifeiro",
+                "nome": "Ceifeiro",
+                "gasto": 0.7,
+                "recomendado": {"forca": 14, "constituicao": 14},
+            },
+            {
+                "id": "pastor",
+                "nome": "Pastor",
+                "gasto": 0.3,
+                "recomendado": {"constituicao": 28, "destreza": 36},
+            },
+            {
+                "id": "hortelao",
+                "nome": "Hortelão",
+                "gasto": 0.35,
+                "recomendado": {"inteligencia": 34, "destreza": 32},
+            },
+            {
+                "id": "moleiro",
+                "nome": "Moleiro",
+                "gasto": 0.45,
+                "recomendado": {"inteligencia": 42, "forca": 36},
+            },
+        ),
+    },
+    {
+        "id": "padaria",
+        "nome": "Padaria",
+        "oficios": (
+            {
+                "id": "amassador",
+                "nome": "Amassador",
+                "gasto": 0.65,
+                "recomendado": {"forca": 14, "constituicao": 14},
+            },
+            {
+                "id": "padeiro",
+                "nome": "Padeiro",
+                "gasto": 0.45,
+                "recomendado": {"constituicao": 30, "inteligencia": 32},
+            },
+            {
+                "id": "pasteleiro",
+                "nome": "Pasteleiro",
+                "gasto": 0.3,
+                "recomendado": {"destreza": 40, "inteligencia": 40},
+            },
+        ),
+    },
+    {
+        "id": "talho",
+        "nome": "Talho",
+        "oficios": (
+            {
+                "id": "talhante",
+                "nome": "Talhante",
+                "gasto": 0.7,
+                "recomendado": {"forca": 18, "constituicao": 16},
+            },
+            {
+                "id": "salsicheiro",
+                "nome": "Salsicheiro",
+                "gasto": 0.4,
+                "recomendado": {"destreza": 34, "inteligencia": 34},
+            },
+            {
+                "id": "fumeiro",
+                "nome": "Fumeiro",
+                "gasto": 0.28,
+                "recomendado": {"inteligencia": 40, "constituicao": 34},
+            },
+        ),
+    },
+    {
+        "id": "mercado",
+        "nome": "Mercado",
+        "oficios": (
+            {
+                "id": "almocreve",
+                "nome": "Almocreve",
+                "gasto": 0.6,
+                "recomendado": {"forca": 16, "constituicao": 14},
+            },
+            {
+                "id": "pregoeiro",
+                "nome": "Pregoeiro",
+                "gasto": 0.35,
+                "recomendado": {"destreza": 40, "constituicao": 34},
+            },
+            {
+                "id": "comerciante",
+                "nome": "Comerciante",
+                "gasto": 0.2,
+                "recomendado": {"inteligencia": 46, "destreza": 42},
+            },
+        ),
+    },
+    {
+        "id": "alfaiataria",
+        "nome": "Alfaiataria",
+        "oficios": (
+            {
+                "id": "cerzideira",
+                "nome": "Cerzideira",
+                "gasto": 0.2,
+                "recomendado": {"destreza": 14},
+            },
+            {
+                "id": "alfaiate",
+                "nome": "Alfaiate",
+                "gasto": 0.35,
+                "recomendado": {"destreza": 36, "inteligencia": 28},
+            },
+            {
+                "id": "tintureiro",
+                "nome": "Tintureiro",
+                "gasto": 0.4,
+                "recomendado": {"inteligencia": 40, "constituicao": 32},
+            },
+        ),
+    },
+    {
+        "id": "olaria",
+        "nome": "Olaria",
+        "oficios": (
+            {
+                "id": "barreiro",
+                "nome": "Barreiro",
+                "gasto": 0.6,
+                "recomendado": {"forca": 14, "constituicao": 14},
+            },
+            {
+                "id": "oleiro",
+                "nome": "Oleiro",
+                "gasto": 0.3,
+                "recomendado": {"destreza": 36},
+            },
+            {
+                "id": "esmaltador",
+                "nome": "Esmaltador",
+                "gasto": 0.25,
+                "recomendado": {"inteligencia": 40, "destreza": 38},
+            },
+        ),
+    },
+    {
+        "id": "forja",
+        "nome": "Forja",
+        "oficios": (
+            {
+                "id": "foleiro",
+                "nome": "Foleiro",
+                "gasto": 0.5,
+                "recomendado": {"constituicao": 14, "forca": 12},
+            },
+            {
+                "id": "ferreiro",
+                "nome": "Ferreiro",
+                "gasto": 0.9,
+                "recomendado": {"forca": 38, "constituicao": 32},
+            },
+            {
+                "id": "ferrador",
+                "nome": "Ferrador",
+                "gasto": 0.75,
+                "recomendado": {"forca": 44, "destreza": 40},
+            },
+            {
+                "id": "cutileiro",
+                "nome": "Cutileiro",
+                "gasto": 0.45,
+                "recomendado": {"destreza": 42, "inteligencia": 38},
+            },
+        ),
+    },
+    {
+        "id": "obra",
+        "nome": "Obra",
+        "oficios": (
+            {
+                "id": "servente",
+                "nome": "Servente",
+                "gasto": 0.8,
+                "recomendado": {"forca": 14, "constituicao": 14},
+            },
+            {
+                "id": "pedreiro",
+                "nome": "Pedreiro",
+                "gasto": 1.0,
+                "recomendado": {"forca": 36, "constituicao": 32},
+            },
+            {
+                "id": "canteiro",
+                "nome": "Canteiro",
+                "gasto": 0.55,
+                "recomendado": {"destreza": 46, "forca": 46},
+            },
+            {
+                "id": "telhador",
+                "nome": "Telhador",
+                "gasto": 0.65,
+                "recomendado": {"destreza": 44, "constituicao": 38},
+            },
+        ),
+    },
+    {
+        "id": "cais",
+        "nome": "Cais",
+        "oficios": (
+            {
+                "id": "estivador",
+                "nome": "Estivador",
+                "gasto": 0.85,
+                "recomendado": {"forca": 16, "constituicao": 14},
+            },
+            {
+                "id": "pescador",
+                "nome": "Pescador",
+                "gasto": 0.5,
+                "recomendado": {"destreza": 42},
+            },
+            {
+                "id": "redeiro",
+                "nome": "Redeiro",
+                "gasto": 0.28,
+                "recomendado": {"destreza": 36, "inteligencia": 34},
+            },
+            {
+                "id": "barqueiro",
+                "nome": "Barqueiro",
+                "gasto": 0.6,
+                "recomendado": {"forca": 46, "destreza": 48},
+            },
+        ),
+    },
+    {
+        "id": "quartel",
+        "nome": "Quartel",
+        "oficios": (
+            {
+                "id": "sentinela",
+                "nome": "Sentinela",
+                "gasto": 0.35,
+                "recomendado": {"constituicao": 16, "forca": 12},
+            },
+            {
+                "id": "guarda",
+                "nome": "Guarda",
+                "gasto": 0.85,
+                "recomendado": {"forca": 36, "destreza": 36, "constituicao": 34},
+            },
+            {
+                "id": "batedor",
+                "nome": "Batedor",
+                "gasto": 0.5,
+                "recomendado": {"destreza": 44, "inteligencia": 32},
+            },
+            {
+                "id": "mercenario",
+                "nome": "Mercenário",
+                "gasto": 1.2,
+                "recomendado": {"forca": 50, "destreza": 48, "constituicao": 44},
+            },
+        ),
+    },
+    {
+        "id": "exercito",
+        "nome": "Exército",
+        "oficios": (
+            {
+                "id": "aguadeiro",
+                "nome": "Aguadeiro",
+                "gasto": 0.25,
+                "recomendado": {"constituicao": 16, "forca": 12},
+            },
+            {
+                "id": "lanceiro",
+                "nome": "Lanceiro",
+                "gasto": 0.95,
+                "recomendado": {"forca": 36, "constituicao": 32},
+            },
+            {
+                "id": "arqueiro",
+                "nome": "Arqueiro",
+                "gasto": 0.45,
+                "recomendado": {"destreza": 42},
+            },
+            {
+                "id": "cartografo",
+                "nome": "Cartógrafo",
+                "gasto": 0.18,
+                "recomendado": {"inteligencia": 46},
+            },
+        ),
+    },
+    {
+        "id": "enfermaria",
+        "nome": "Enfermaria",
+        "oficios": (
+            {
+                "id": "enfermeiro",
+                "nome": "Enfermeiro",
+                "gasto": 0.3,
+                "recomendado": {"constituicao": 16},
+            },
+            {
+                "id": "herborista",
+                "nome": "Herborista",
+                "gasto": 0.4,
+                "recomendado": {"inteligencia": 32, "destreza": 28},
+            },
+            {
+                "id": "boticario",
+                "nome": "Boticário",
+                "gasto": 0.22,
+                "recomendado": {"inteligencia": 42},
+            },
+            {
+                "id": "cirurgiao",
+                "nome": "Cirurgião",
+                "gasto": 0.45,
+                "recomendado": {"inteligencia": 50, "destreza": 44},
+            },
+        ),
+    },
+    {
+        "id": "escola",
+        "nome": "Escola",
+        "oficios": (
+            {
+                "id": "bedel",
+                "nome": "Bedel",
+                "gasto": 0.4,
+                "recomendado": {"constituicao": 16, "destreza": 14},
+            },
+            {
+                "id": "repetidor",
+                "nome": "Repetidor",
+                "gasto": 0.55,
+                "recomendado": {"inteligencia": 32},
+            },
+            {
+                "id": "copista",
+                "nome": "Copista",
+                "gasto": 0.28,
+                "recomendado": {"inteligencia": 36, "destreza": 36},
+            },
+            {
+                "id": "lente",
+                "nome": "Lente",
+                "gasto": 0.15,
+                "recomendado": {"inteligencia": 48},
+            },
+        ),
+    },
+)
+PROFISSOES = tuple(oficio for sitio in SITIOS for oficio in sitio["oficios"])
+PROFISSOES_POR_ID = {profissao["id"]: profissao for profissao in PROFISSOES}
+ORDEM_STATS = ("forca", "destreza", "inteligencia", "constituicao")
+SIMBOLOS = {
+    "forca": "💪",
+    "destreza": "🏃",
+    "inteligencia": "🧠",
+    "constituicao": "❤️",
+    "armadura": "🛡️",
+    "ouro": "💰",
+}
+MINIMO_OFICIO = 0.25
 
 
 ATRIBUTOS = (
     ("forca", "Força"),
     ("destreza", "Agilidade"),
+    ("inteligencia", "Inteligência"),
     ("constituicao", "HP"),
 )
 # Os ajustes são face ao herói. O ouro e o progresso são o que a vitória paga.
@@ -313,34 +732,160 @@ def texto_ritmo(valor):
     return texto_numero(valor)
 
 
+def simbolo_de(chave):
+    if chave == "stamina_max":
+        return "⚡"
+    return SIMBOLOS.get(chave, chave)
+
+
 def ritmo_treino(treino):
-    nomes = dict(ATRIBUTOS)
-    partes = []
-    for chave, valor in treino["por_segundo"].items():
-        taxa = texto_ritmo(valor)
-        if chave == "stamina_max" and len(treino["por_segundo"]) == 1:
-            partes.append(f"+{taxa} de stamina máxima/s")
-        elif chave == "stamina_max":
-            partes.append(f"+{taxa} Stamina/s")
-        else:
-            partes.append(f"+{taxa} {nomes.get(chave, chave)}/s")
-    return " e ".join(partes)
+    return " ".join(
+        f"+{texto_ritmo(valor)} {simbolo_de(chave)}/s"
+        for chave, valor in treino["por_segundo"].items()
+    )
+
+
+def fator_oficio(valor, minimo, recomendado):
+    """1 no recomendado, metade no mínimo, e menos ainda por baixo disso."""
+    valor = max(0.0, float(valor))
+    minimo = float(minimo)
+    recomendado = float(recomendado)
+    if valor >= recomendado:
+        return 1.0
+    if recomendado <= minimo:
+        return 0.0
+    if valor >= minimo:
+        return 0.5 + 0.5 * (valor - minimo) / (recomendado - minimo)
+    if minimo <= 0:
+        return 0.0
+    return 0.5 * valor / minimo
+
+
+def eficiencia(heroi, profissao):
+    """A stat mais curta marca o passo. O mínimo é 25% do recomendado."""
+    fatores = []
+    for chave in ORDEM_STATS:
+        recomendado = profissao["recomendado"].get(chave)
+        if not recomendado:
+            continue
+        fatores.append(fator_oficio(heroi.get(chave) or 0, minimo_stat(recomendado), recomendado))
+    if not fatores:
+        return 1.0
+    return min(fatores)
+
+
+def minimo_stat(recomendado):
+    return float(recomendado) * MINIMO_OFICIO
+
+
+def simbolo_stat(chave, valor):
+    return {"stat": chave, "simbolo": SIMBOLOS[chave], "valor": texto_numero(valor)}
+
+
+def ritmo_oficio(heroi, profissao):
+    """Ganhos e stamina, já com a eficiência, todos por segundo."""
+    ritmo = eficiencia(heroi, profissao)
+    partes = [{
+        "sinal": "+",
+        "simbolo": SIMBOLOS["ouro"],
+        "valor": texto_ritmo(sum(float(valor) for valor in profissao["recomendado"].values()) * ritmo / 3600.0),
+    }]
+    for chave in ORDEM_STATS:
+        recomendado = profissao["recomendado"].get(chave)
+        if not recomendado:
+            continue
+        partes.append({
+            "sinal": "+",
+            "simbolo": SIMBOLOS[chave],
+            "valor": texto_ritmo(float(recomendado) * ritmo / 3600.0),
+        })
+    partes.append({
+        "sinal": "-",
+        "simbolo": "⚡",
+        "valor": texto_ritmo(profissao["gasto"]),
+    })
+    return partes
+
+
+def stats_curtos(heroi, profissao):
+    """Stats abaixo de 25% do recomendado. Sem isto o ofício não começa."""
+    faltas = []
+    for chave in ORDEM_STATS:
+        recomendado = profissao["recomendado"].get(chave)
+        if not recomendado:
+            continue
+        preciso = minimo_stat(recomendado)
+        tens = float(heroi.get(chave) or 0)
+        if tens + 0.0005 < preciso:
+            faltas.append({
+                "stat": chave,
+                "simbolo": SIMBOLOS[chave],
+                "tens": texto_numero(tens),
+                "precisas": texto_numero(preciso),
+            })
+    return faltas
+
+
+def porque_nao_chega(heroi, profissao):
+    faltas = stats_curtos(heroi, profissao)
+    if not faltas:
+        return ""
+    partes = [f"{falta['simbolo']} tens {falta['tens']}, são precisos {falta['precisas']}" for falta in faltas]
+    return "Não chega. " + ". ".join(partes) + "."
+
+
+def ganhos_da_profissao(heroi, profissao, agora=None):
+    if agora is None:
+        agora = time.time()
+    segundos = max(0.0, agora - float(heroi["ocupado_ate"] or agora))
+    ritmo = eficiencia(heroi, profissao)
+    horas = segundos / 3600.0
+    ganhos = {
+        chave: float(valor) * ritmo * horas
+        for chave, valor in profissao["recomendado"].items()
+    }
+    ganhos["ouro"] = sum(float(valor) for valor in profissao["recomendado"].values()) * ritmo * horas
+    return ganhos
+
+
+def fechar_profissao(heroi, fim, verbo):
+    profissao = PROFISSOES_POR_ID.get(heroi["ocupado_alvo"])
+    nome = profissao["nome"] if profissao else "ofício"
+    parciais = {}
+    if profissao:
+        parciais = ganhos_da_profissao(heroi, profissao, fim)
+        aplicar_ganhos(heroi, parciais)
+    heroi["ocupado_tipo"] = ""
+    heroi["ocupado_alvo"] = ""
+    heroi["ocupado_ate"] = 0
+    heroi["ocupado_total"] = 0
+    heroi["stamina_taxa"] = 0.0
+    nota = f"{verbo} {nome}."
+    descricao = descrever_ganhos(parciais)
+    if descricao:
+        nota = f"{nota} {descricao}."
+    heroi["notas"].append(nota)
+    heroi["notas"] = heroi["notas"][-20:]
+
+
+def ouro_do_oficio(heroi):
+    if heroi["ocupado_tipo"] != "profissao":
+        return 0
+    profissao = PROFISSOES_POR_ID.get(heroi["ocupado_alvo"])
+    if profissao is None:
+        return 0
+    ritmo = eficiencia(heroi, profissao)
+    return sum(float(valor) for valor in profissao["recomendado"].values()) * ritmo / 3600.0
 
 
 def descrever_ganhos(ganhos):
-    nomes = dict(ATRIBUTOS)
     partes = []
     for chave, valor in ganhos.items():
         texto = texto_numero(valor)
         if texto == "0":
             continue
-        if chave == "stamina_max":
-            partes.append(f"+{texto} de stamina máxima")
-        elif chave == "armadura":
-            partes.append(f"+{texto} Armadura")
-        else:
-            partes.append(f"+{texto} {nomes.get(chave, chave)}")
-    return " e ".join(partes)
+        partes.append(f"+{texto} {simbolo_de(chave)}")
+    return " ".join(partes)
 
 
 def com_stamina_max(nota, heroi, ganhos):
@@ -352,7 +897,11 @@ def com_stamina_max(nota, heroi, ganhos):
 
 
 def sem_limite(heroi):
-    return heroi["ocupado_tipo"] in ("treino", "trabalho") and not heroi["ocupado_total"]
+    return heroi["ocupado_tipo"] in ("treino", "profissao") and not heroi["ocupado_total"]
+
+
+def a_gastar_stamina(heroi):
+    return heroi["ocupado_tipo"] in ("treino", "profissao")
 
 
 def ouro_total(heroi):
@@ -447,9 +996,9 @@ def atacar(atacante, defensor, registo):
     sofrido, anulado = aplicar_dano(dano, defensor.get("armadura") or 0)
     defensor["pv"] = max(0, defensor["pv"] - sofrido)
     if atacante["eu"]:
-        resto = f"{defensor['nome']} fica com {texto_numero(defensor['pv'])} HP."
+        resto = f"{defensor['nome']} fica com {texto_numero(defensor['pv'])} ❤️."
     else:
-        resto = f"Ficas com {texto_numero(defensor['pv'])} HP."
+        resto = f"Ficas com {texto_numero(defensor['pv'])} ❤️."
     if anulado > 0 and sofrido <= 0:
         golpe = "a armadura anula o golpe"
     elif anulado > 0:
@@ -536,10 +1085,10 @@ def concluir_turno(heroi, luta, tu, inimigo, registo):
         definir_ouro(heroi, ouro_total(heroi) + luta["ouro"])
         subida = descrever_ganhos(ganhos)
         registo.append(linha(
-            f"Vitória. +{luta['ouro']} ouro. {subida}. Ficas com {texto_numero(heroi['pv'])}/{texto_numero(pv_maximo(heroi['constituicao']))} HP.",
+            f"Vitória. +{luta['ouro']} 💰. {subida}. Ficas com {texto_numero(heroi['pv'])}/{texto_numero(pv_maximo(heroi['constituicao']))} ❤️.",
             "vitoria",
         ))
-        fechar_luta(heroi, registo, [f"Vitória contra {luta['nome']}. +{luta['ouro']} ouro. {subida}."])
+        fechar_luta(heroi, registo, [f"Vitória contra {luta['nome']}. +{luta['ouro']} 💰. {subida}."])
         return
     if tu["pv"] <= 0:
         heroi["pv"] = 0
@@ -565,7 +1114,7 @@ def iniciar_luta(heroi, oponente):
         "progresso": oponente["progresso"],
     }
     heroi["combate"] = [linha(
-        f"Enfrentas {inimigo['nome']} ({texto_numero(inimigo['pv'])} HP).",
+        f"Enfrentas {inimigo['nome']} ({texto_numero(inimigo['pv'])} ❤️).",
         "sistema",
     )]
 
@@ -604,6 +1153,9 @@ def turno_fugir(heroi):
 
 def aplicar_ganhos(heroi, ganhos):
     for chave, valor in ganhos.items():
+        if chave == "ouro":
+            definir_ouro(heroi, ouro_total(heroi) + valor)
+            continue
         if chave == "stamina_max":
             heroi["stamina_max"] = round(float(heroi.get("stamina_max") or STAMINA_MAX) + valor, 3)
             continue
@@ -637,6 +1189,9 @@ def aplicar_treino(heroi, treino):
 
 def acabar_por_stamina(heroi, momento):
     """O treino pára quando a stamina chega a zero. O ganho é a parte já feita."""
+    if heroi["ocupado_tipo"] == "profissao":
+        fechar_profissao(heroi, momento, "Acabou a stamina no")
+        return
     treino = TREINOS_POR_ID.get(heroi["ocupado_alvo"])
     nome = treino["nome"] if treino else "treino"
     descricao = ""
@@ -656,29 +1211,13 @@ def acabar_por_stamina(heroi, momento):
     heroi["notas"] = heroi["notas"][-20:]
 
 
-def terminar_trabalho(heroi, fim, nota):
-    """Paga o ouro do tempo trabalhado até `fim` e fecha o trabalho."""
-    segundos = max(0.0, fim - float(heroi["ocupado_ate"] or fim))
-    ganho = round(segundos * OURO_POR_SEGUNDO, 3)
-    definir_ouro(heroi, ouro_total(heroi) + ganho)
-    heroi["ocupado_tipo"] = ""
-    heroi["ocupado_alvo"] = ""
-    heroi["ocupado_ate"] = 0
-    heroi["ocupado_total"] = 0
-    heroi["stamina_taxa"] = 0.0
-    if ganho > 0:
-        nota = f"{nota} +{texto_numero(ganho)} ouro."
-    heroi["notas"].append(nota)
-    heroi["notas"] = heroi["notas"][-20:]
-
-
 def sincronizar_stamina(heroi, agora):
     """Recupera stamina até `agora`. Durante o treino, gasta em vez de recuperar."""
     if heroi.get("stamina_em", 0) <= 0:
         heroi["stamina"] = float(STAMINA_MAX)
         heroi["stamina_em"] = agora
         return
-    if heroi["ocupado_tipo"] in ("treino", "trabalho"):
+    if a_gastar_stamina(heroi):
         taxa = float(heroi.get("stamina_taxa") or 0.0)
         aberto = sem_limite(heroi)
         if taxa < 0:
@@ -804,11 +1343,8 @@ def estado_publico(heroi):
         "stamina_em": heroi["stamina_em"],
         "stamina_regen": (
             float(heroi.get("stamina_taxa") or 0.0)
-            if heroi["ocupado_tipo"] in ("treino", "trabalho")
+            if a_gastar_stamina(heroi)
             else STAMINA_POR_SEGUNDO
-        ),
-        "trabalho_ritmo": (
-            f"+{texto_numero(OURO_POR_SEGUNDO)} ouro/s · -{texto_numero(TRABALHO_STAMINA_POR_SEGUNDO)} stamina/s"
         ),
         "treinos": [
             {
@@ -822,8 +1358,32 @@ def estado_publico(heroi):
             for treino in TREINOS
         ],
         "ouro": ouro_total(heroi),
-        "ouro_por_segundo": OURO_POR_SEGUNDO if heroi["ocupado_tipo"] == "trabalho" else 0,
-        "trabalho_desde": heroi["ocupado_ate"] if heroi["ocupado_tipo"] == "trabalho" else 0,
+        "ouro_por_segundo": ouro_do_oficio(heroi),
+        "trabalho_desde": heroi["ocupado_ate"] if heroi["ocupado_tipo"] == "profissao" else 0,
+        "sitios": [
+            {
+                "id": sitio["id"],
+                "nome": sitio["nome"],
+                "resumo": ", ".join(oficio["nome"] for oficio in sitio["oficios"]),
+                "oficios": [
+                    {
+                        "id": oficio["id"],
+                        "nome": oficio["nome"],
+                        "gasto": oficio["gasto"],
+                        "recomendado": [
+                            simbolo_stat(chave, oficio["recomendado"][chave])
+                            for chave in ORDEM_STATS
+                            if chave in oficio["recomendado"]
+                        ],
+                        "eficiencia": int(round(100 * eficiencia(heroi, oficio))),
+                        "ritmo": ritmo_oficio(heroi, oficio),
+                        "porque": porque_nao_chega(heroi, oficio),
+                    }
+                    for oficio in sitio["oficios"]
+                ],
+            }
+            for sitio in SITIOS
+        ],
         "mercado": [
             {
                 "id": item["id"],
@@ -841,11 +1401,17 @@ def estado_publico(heroi):
             {
                 "id": chave,
                 "nome": nome,
+                "simbolo": SIMBOLOS[chave],
                 "valor": heroi[chave],
             }
             for chave, nome in ATRIBUTOS
             if chave != "constituicao"
-        ] + [{"id": "armadura", "nome": "Armadura", "valor": heroi.get("armadura") or 0}],
+        ] + [{
+            "id": "armadura",
+            "nome": "Armadura",
+            "simbolo": SIMBOLOS["armadura"],
+            "valor": heroi.get("armadura") or 0,
+        }],
         "ocupado_tipo": heroi["ocupado_tipo"],
         "ocupado_alvo": heroi["ocupado_alvo"],
         "ocupado_ate": heroi["ocupado_ate"],
@@ -880,6 +1446,7 @@ def init_db():
             forca REAL NOT NULL,
             destreza REAL NOT NULL,
             constituicao REAL NOT NULL,
+            inteligencia REAL NOT NULL DEFAULT 10,
             pv REAL NOT NULL,
             ouro INTEGER NOT NULL,
             ocupado_ate REAL NOT NULL DEFAULT 0,
@@ -934,6 +1501,7 @@ def init_db():
                 forca REAL NOT NULL,
                 destreza REAL NOT NULL,
                 constituicao REAL NOT NULL,
+                inteligencia REAL NOT NULL DEFAULT 10,
                 pv REAL NOT NULL,
                 ouro INTEGER NOT NULL,
                 ocupado_ate REAL NOT NULL DEFAULT 0,
@@ -968,6 +1536,8 @@ def init_db():
         conn.execute("UPDATE heroi SET equipados = itens")
     if "luta" not in colunas:
         conn.execute("ALTER TABLE heroi ADD COLUMN luta TEXT NOT NULL DEFAULT ''")
+    if "inteligencia" not in colunas:
+        conn.execute("ALTER TABLE heroi ADD COLUMN inteligencia REAL NOT NULL DEFAULT 10")
     conn.commit()
     conn.close()
 
@@ -986,6 +1556,7 @@ def ler_heroi(conn):
     heroi["pv_em"] = float(heroi.get("pv_em") or 0)
     bruto = heroi.get("luta") or ""
     heroi["luta"] = json.loads(bruto) if bruto else None
+    heroi["inteligencia"] = float(heroi.get("inteligencia") if heroi.get("inteligencia") is not None else ATRIBUTO_INICIAL)
     return heroi
 
 
@@ -993,7 +1564,7 @@ def gravar(conn, heroi):
     conn.execute(
         """
         UPDATE heroi SET
-            nome = ?, nivel = ?, xp = ?, forca = ?, destreza = ?, constituicao = ?,
+            nome = ?, nivel = ?, xp = ?, forca = ?, destreza = ?, constituicao = ?, inteligencia = ?,
             pv = ?, ouro = ?, ocupado_ate = ?, ocupado_total = ?, ocupado_tipo = ?,
             ocupado_alvo = ?, combate = ?, notas = ?, stamina = ?, stamina_em = ?,
             stamina_max = ?, stamina_taxa = ?, itens = ?, armadura = ?, ouro_frac = ?, pv_em = ?,
@@ -1002,7 +1573,8 @@ def gravar(conn, heroi):
         """,
         (
             heroi["nome"], heroi["nivel"], heroi["xp"], heroi["forca"], heroi["destreza"],
-            heroi["constituicao"], heroi["pv"], heroi["ouro"], heroi["ocupado_ate"],
+            heroi["constituicao"], heroi.get("inteligencia") if heroi.get("inteligencia") is not None else ATRIBUTO_INICIAL,
+            heroi["pv"], heroi["ouro"], heroi["ocupado_ate"],
             heroi["ocupado_total"], heroi["ocupado_tipo"], heroi["ocupado_alvo"],
             json.dumps(heroi["combate"], ensure_ascii=False),
             json.dumps(heroi["notas"], ensure_ascii=False),
@@ -1023,16 +1595,15 @@ def carregar(conn):
     if heroi is None:
         return None
     agora = time.time()
-    if heroi["ocupado_tipo"] == "trabalho":
-        heroi["stamina_taxa"] = -TRABALHO_STAMINA_POR_SEGUNDO
+    if heroi["ocupado_tipo"] == "profissao":
+        profissao = PROFISSOES_POR_ID.get(heroi["ocupado_alvo"])
+        if profissao:
+            heroi["stamina_taxa"] = -profissao["gasto"]
     sincronizar_pv(heroi, agora)
     sincronizar_stamina(heroi, agora)
     esgotou = heroi.pop("_esgotou_em", None)
     if esgotou is not None:
-        if heroi["ocupado_tipo"] == "trabalho":
-            terminar_trabalho(heroi, esgotou, "Acabou a stamina no trabalho.")
-        else:
-            acabar_por_stamina(heroi, esgotou)
+        acabar_por_stamina(heroi, esgotou)
         sincronizar_stamina(heroi, agora)
     concluir(heroi, agora)
     gravar(conn, heroi)
@@ -1178,13 +1749,13 @@ def criar():
         conn.execute(
             """
             INSERT INTO heroi (
-                id, nome, nivel, xp, forca, destreza, constituicao, pv, ouro,
+                id, nome, nivel, xp, forca, destreza, constituicao, inteligencia, pv, ouro,
                 ocupado_ate, ocupado_total, ocupado_tipo, ocupado_alvo, combate, notas,
                 stamina, stamina_em, stamina_max, modelo
-            ) VALUES (1, ?, 1, 0, ?, ?, ?, ?, ?, 0, 0, '', '', '[]', '[]', ?, ?, ?, 2)
+            ) VALUES (1, ?, 1, 0, ?, ?, ?, ?, ?, ?, 0, 0, '', '', '[]', '[]', ?, ?, ?, 2)
             """,
             (
-                nome, DANO_INICIAL, ATRIBUTO_INICIAL, ATRIBUTO_INICIAL, pv, OURO_INICIAL,
+                nome, DANO_INICIAL, ATRIBUTO_INICIAL, ATRIBUTO_INICIAL, ATRIBUTO_INICIAL, pv, OURO_INICIAL,
                 STAMINA_MAX, time.time(), STAMINA_MAX,
             ),
         )
@@ -1193,8 +1764,8 @@ def criar():
     return com_heroi(fazer)
 
 
-@app.post("/api/trabalhar")
-def trabalhar():
+@app.post("/api/profissao")
+def api_profissao():
     def fazer(conn, heroi):
         if heroi is None:
             return responder(None, "Ainda não há herói.", 400)
@@ -1204,25 +1775,32 @@ def trabalhar():
             return responder(heroi, "Estás numa luta.", 400)
         if heroi["stamina"] <= 0:
             return responder(heroi, "Não tens stamina.", 400)
-        heroi["ocupado_tipo"] = "trabalho"
-        heroi["ocupado_alvo"] = ""
+        dados = request.get_json(silent=True) or {}
+        profissao = PROFISSOES_POR_ID.get(dados.get("profissao"))
+        if profissao is None:
+            return responder(heroi, "Ofício desconhecido.", 400)
+        porque = porque_nao_chega(heroi, profissao)
+        if porque:
+            return responder(heroi, porque, 400)
+        heroi["ocupado_tipo"] = "profissao"
+        heroi["ocupado_alvo"] = profissao["id"]
         heroi["ocupado_total"] = 0
         heroi["ocupado_ate"] = time.time()
-        heroi["stamina_taxa"] = -TRABALHO_STAMINA_POR_SEGUNDO
+        heroi["stamina_taxa"] = -profissao["gasto"]
         gravar(conn, heroi)
         return responder(heroi)
 
     return com_heroi(fazer)
 
 
-@app.post("/api/parar-trabalho")
-def parar_trabalho():
+@app.post("/api/parar-profissao")
+def parar_profissao():
     def fazer(conn, heroi):
         if heroi is None:
             return responder(None, "Ainda não há herói.", 400)
-        if heroi["ocupado_tipo"] != "trabalho":
-            return responder(heroi, "Não estás a trabalhar.", 400)
-        terminar_trabalho(heroi, time.time(), "Paraste de trabalhar.")
+        if heroi["ocupado_tipo"] != "profissao":
+            return responder(heroi, "Não estás num ofício.", 400)
+        fechar_profissao(heroi, time.time(), "Cancelaste o")
         gravar(conn, heroi)
         return responder(heroi)
 

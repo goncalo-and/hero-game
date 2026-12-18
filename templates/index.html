@@ -97,7 +97,7 @@
     }
     .atributos {
       display: grid;
-      grid-template-columns: 1fr 1fr 1fr 1.3fr auto;
+      grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(7.2rem, 1.45fr) auto;
       gap: 0.6rem;
       margin-top: 0.9rem;
     }
@@ -127,13 +127,19 @@
       line-height: 1.3;
       opacity: 0.6;
     }
+    .treino .requisitos {
+      margin-top: 0.12rem;
+      color: #b3a48e;
+      font-size: 0.72rem;
+      line-height: 1.35;
+    }
     .treino .meta {
       margin-top: 0.12rem;
       color: #b3a48e;
       font-size: 0.85rem;
       font-variant-numeric: tabular-nums;
     }
-    .treino button { flex: 0 0 auto; }
+    .treino-linha .sec-titulo { margin: 0; }
     .atributo {
       display: flex;
       flex-direction: column;
@@ -151,18 +157,12 @@
       font-weight: 700;
       letter-spacing: -0.04em;
       line-height: 1;
+      white-space: nowrap;
     }
     .mod.hp {
       font-size: 1.15rem;
       letter-spacing: -0.03em;
       white-space: nowrap;
-    }
-    .rotulo {
-      margin-top: 0.28rem;
-      color: #b3a48e;
-      font-size: 0.72rem;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
     }
     .atributo .barra { margin-top: 0.35rem; }
     button, input {
@@ -206,6 +206,60 @@
     .erro {
       margin: 0 0 0.8rem;
       color: #f0c14a;
+    }
+    button.como-texto {
+      border: 0;
+      background: transparent;
+      padding: 0;
+      font-weight: 650;
+      text-align: left;
+    }
+    button.como-texto:hover:not(:disabled) { background: transparent; color: #e6b15a; }
+    .popup-fundo {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      background: rgba(8, 6, 4, 0.62);
+      padding: 1rem;
+      align-items: center;
+      justify-content: center;
+    }
+    .popup {
+      width: min(40rem, 100%);
+      flex-shrink: 0;
+      background: #1c1814;
+      border: 1px solid #3a3228;
+      border-radius: 14px;
+      padding: 1rem 1.1rem 1.15rem;
+    }
+    .simbolos {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.7rem 1.15rem;
+      margin-top: 0.85rem;
+      font-size: 1.2rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .popup .ritmo {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem 0.75rem;
+      align-items: baseline;
+      margin: 0.85rem 0 0;
+      line-height: 1.45;
+      font-variant-numeric: tabular-nums;
+    }
+    .popup .taxa { white-space: nowrap; }
+    .popup .taxa.perda { color: #e4584c; }
+    .popup .porque {
+      margin: 0.9rem 0 0;
+      color: #f0a090;
+      line-height: 1.4;
+    }
+    .popup .custo {
+      margin: 0.85rem 0 0;
+      color: #b3a48e;
+      font-size: 0.85rem;
     }
     .linha {
       margin: 0;
@@ -262,6 +316,11 @@
         grid-template-columns: 1fr 1fr 1fr;
       }
       .atributo.pools { grid-column: span 2; }
+      .atributo.ouro {
+        grid-column: 1 / -1;
+        text-align: right;
+        padding: 0.55rem 0.85rem;
+      }
       .menu {
         position: sticky;
         z-index: 2;
@@ -289,6 +348,8 @@
         agora: Date.now() / 1000,
         desvio: 0,
         ecra: "treinos",
+        sitio: "",
+        popup: "",
         async init() {
           await this.atualizar();
           this.pronto = true;
@@ -302,7 +363,7 @@
           if (!h.ocupado_tipo) {
             const libertou = h.luta && !h.pode_agir && this.podeAgir();
             if (!acordou && !libertou) return;
-          } else if (h.ocupado_tipo === "trabalho") {
+          } else if (h.ocupado_tipo === "profissao") {
             if (this.staminaAtual() > 0) return;
           } else {
             const semLimite = h.ocupado_tipo === "treino" && !h.ocupado_total;
@@ -359,8 +420,8 @@
         comprar(id) { return this.accao("/api/comprar", { item: id }); },
         vender(id) { return this.accao("/api/vender", { item: id }); },
         equipar(id) { return this.accao("/api/equipar", { item: id }); },
-        trabalhar() { return this.accao("/api/trabalhar"); },
-        pararTrabalho() { return this.accao("/api/parar-trabalho"); },
+        oficio(id) { return this.accao("/api/profissao", { profissao: id }); },
+        pararOficio() { return this.accao("/api/parar-profissao"); },
         porTexto(el, texto) {
           if (el.textContent !== texto) el.textContent = texto;
         },
@@ -384,8 +445,10 @@
           const h = this.heroi;
           if (!h) return 0;
           let ouro = Number(h.ouro) || 0;
-          if (h.ocupado_tipo === "trabalho" && h.trabalho_desde) {
-            ouro += Math.max(0, this.agora - h.trabalho_desde) * (Number(h.ouro_por_segundo) || 0);
+          if (h.ocupado_tipo === "profissao") {
+            if (h.trabalho_desde) {
+              ouro += Math.max(0, this.agora - h.trabalho_desde) * (Number(h.ouro_por_segundo) || 0);
+            }
           }
           return ouro;
         },
@@ -396,6 +459,33 @@
         emTreino(id) {
           const h = this.heroi;
           return !!h && h.ocupado_tipo === "treino" && h.ocupado_alvo === id;
+        },
+        emOficio(id) {
+          const h = this.heroi;
+          return !!h && h.ocupado_tipo === "profissao" && h.ocupado_alvo === id;
+        },
+        podeOficio() {
+          const h = this.heroi;
+          return !!h && !h.ocupado_tipo && !h.luta && this.staminaAtual() > 0;
+        },
+        lugarAtual() {
+          const h = this.heroi;
+          if (!h || !this.sitio) return null;
+          return (h.sitios || []).find((lugar) => lugar.id === this.sitio) || null;
+        },
+        oficioAberto() {
+          const lugar = this.lugarAtual();
+          if (!lugar || !this.popup) return null;
+          return (lugar.oficios || []).find((oficio) => oficio.id === this.popup) || null;
+        },
+        abrirOficio(id) {
+          this.popup = id;
+        },
+        oficioDoLugar(lugar) {
+          const h = this.heroi;
+          if (!h || h.ocupado_tipo !== "profissao") return "";
+          const ativo = (lugar.oficios || []).find((oficio) => oficio.id === h.ocupado_alvo);
+          return ativo ? ativo.nome : "";
         },
         textoDescanso() {
           if (this.heroi && this.heroi.ocupado_tipo === "descanso") {
@@ -442,6 +532,7 @@
     <nav class="menu" x-show="heroi" aria-label="Secções">
       <button type="button" :class="ecra === 'treinos' ? 'ativo' : ''" @click="ecra = 'treinos'">Treinos</button>
       <button type="button" :class="ecra === 'lutas' ? 'ativo' : ''" @click="ecra = 'lutas'">Lutas</button>
+      <button type="button" :class="ecra === 'profissoes' ? 'ativo' : ''" @click="ecra = 'profissoes'">Profissões</button>
       <button type="button" :class="ecra === 'itens' ? 'ativo' : ''" @click="ecra = 'itens'">Itens</button>
       <button type="button" :class="ecra === 'mercado' ? 'ativo' : ''" @click="ecra = 'mercado'">Mercado</button>
     </nav>
@@ -468,13 +559,12 @@
           <div class="atributos">
             <template x-for="atributo in heroi.atributos" :key="atributo.id">
               <div class="atributo">
-                <div class="mod" x-text="textoNumero(atributo.valor)"></div>
-                <div class="rotulo" x-text="atributo.nome"></div>
+                <div class="mod" x-text="textoNumero(atributo.valor) + atributo.simbolo"></div>
               </div>
             </template>
             <div class="atributo pools">
               <div>
-                <div class="mod hp" x-effect="porTexto($el, textoNumero(pvAtual()) + '/' + textoNumero(heroi.pv_max) + ' HP')"></div>
+                <div class="mod hp" x-effect="porTexto($el, textoNumero(pvAtual()) + '/' + textoNumero(heroi.pv_max) + ' ❤️')"></div>
                 <div class="barra pv"><span :style="'width:' + pct(pvAtual(), heroi.pv_max) + '%'"></span></div>
               </div>
               <div>
@@ -508,18 +598,6 @@
           </section>
 
           <section class="cartao">
-            <div class="treino">
-              <div class="treino-linha">
-                <div>
-                  <div class="nome-treino">Trabalho</div>
-                  <div class="efeito" x-text="heroi.trabalho_ritmo"></div>
-                </div>
-                <button type="button" @click="heroi.ocupado_tipo === 'trabalho' ? pararTrabalho() : trabalhar()" :disabled="!!heroi.luta || (heroi.ocupado_tipo && heroi.ocupado_tipo !== 'trabalho') || (heroi.ocupado_tipo !== 'trabalho' && staminaAtual() <= 0)" x-text="heroi.ocupado_tipo === 'trabalho' ? 'Cancelar' : 'Trabalhar'"></button>
-              </div>
-            </div>
-          </section>
-
-          <section class="cartao">
             <h2 class="sec-titulo">Registo</h2>
             <p class="vazio" x-show="!heroi.notas.length">Ainda não há nada.</p>
             <ul class="notas" x-show="heroi.notas.length">
@@ -535,7 +613,7 @@
             <h2 class="sec-titulo">Luta</h2>
             <div class="treino">
               <div class="nome-treino" x-text="heroi.luta && heroi.luta.nome"></div>
-              <div class="mod hp" x-show="heroi.luta" x-text="heroi.luta ? (textoNumero(heroi.luta.hp) + '/' + textoNumero(heroi.luta.hp_max) + ' HP') : ''"></div>
+              <div class="mod hp" x-show="heroi.luta" x-text="heroi.luta ? (textoNumero(heroi.luta.hp) + '/' + textoNumero(heroi.luta.hp_max) + ' ❤️') : ''"></div>
               <div class="barra pv" x-show="heroi.luta"><span :style="heroi.luta ? ('width:' + pct(heroi.luta.hp, heroi.luta.hp_max) + '%') : ''"></span></div>
               <div class="efeito" x-show="heroi.luta" x-text="heroi.luta ? ('acerto ' + heroi.luta.acerto + '% · fuga ' + heroi.luta.fuga + '%') : ''"></div>
             </div>
@@ -553,7 +631,7 @@
                 <div class="treino-linha">
                   <div>
                     <div class="nome-treino" x-text="oponente.nome"></div>
-                    <div class="efeito" x-text="oponente.forca + ' Força · ' + oponente.destreza + ' Agilidade · ' + oponente.hp + ' HP · acerto ' + oponente.acerto + '% · +' + oponente.ouro + ' ouro · +' + oponente.progresso + ' Força, Agilidade e HP'"></div>
+                    <div class="efeito" x-text="oponente.forca + ' 💪 · ' + oponente.destreza + ' 🏃 · ' + oponente.hp + ' ❤️ · acerto ' + oponente.acerto + '% · +' + oponente.ouro + ' 💰 · +' + oponente.progresso + ' 💪 🏃 ❤️'"></div>
                   </div>
                   <button type="button" @click="lutar(oponente.id)" :disabled="!podeEnfrentar()">Enfrentar</button>
                 </div>
@@ -567,6 +645,72 @@
             <template x-for="(linha, i) in heroi.combate" :key="i">
               <p class="linha" :class="linha.tipo" x-text="linha.texto"></p>
             </template>
+          </section>
+          </div>
+
+          <div x-show="ecra === 'profissoes'">
+          <section class="cartao" x-show="!sitio">
+            <h2 class="sec-titulo">Profissões</h2>
+            <template x-for="lugar in heroi.sitios || []" :key="lugar.id">
+              <div class="treino">
+                <div class="treino-linha">
+                  <div>
+                    <div class="nome-treino" x-text="lugar.nome"></div>
+                    <div class="efeito" x-text="lugar.resumo"></div>
+                    <div class="requisitos" x-show="oficioDoLugar(lugar)" x-text="'A trabalhar: ' + oficioDoLugar(lugar)"></div>
+                  </div>
+                  <button type="button" @click="sitio = lugar.id">Entrar</button>
+                </div>
+              </div>
+            </template>
+          </section>
+          <section class="cartao" x-show="sitio">
+            <div class="treino-linha">
+              <h2 class="sec-titulo" x-text="lugarAtual() ? lugarAtual().nome : ''"></h2>
+              <button type="button" @click="popup = ''; sitio = ''">Voltar</button>
+            </div>
+            <template x-for="profissao in (lugarAtual() ? lugarAtual().oficios : [])" :key="profissao.id">
+              <div class="treino">
+                <div class="treino-linha">
+                  <button type="button" class="como-texto" @click="abrirOficio(profissao.id)" x-text="profissao.nome"></button>
+                  <button type="button" x-show="emOficio(profissao.id)" @click="pararOficio()">Cancelar</button>
+                </div>
+              </div>
+            </template>
+          </section>
+          <template x-if="oficioAberto()">
+          <div class="popup-fundo" style="display: flex" @click.self="popup = ''" @keydown.escape.window="popup = ''">
+            <div class="popup" role="dialog" aria-modal="true">
+              <div class="treino-linha">
+                <h2 class="sec-titulo" x-text="oficioAberto().nome"></h2>
+                <button type="button" @click="popup = ''">Fechar</button>
+              </div>
+              <div class="simbolos">
+                <span>recomendado:</span>
+                <template x-for="item in oficioAberto().recomendado" :key="item.stat">
+                  <span x-text="item.valor + ' ' + item.simbolo"></span>
+                </template>
+              </div>
+              <p class="ritmo">
+                <span x-text="'eficiência ' + oficioAberto().eficiencia + '%:'"></span>
+                <template x-for="(item, i) in oficioAberto().ritmo" :key="i">
+                  <span class="taxa" :class="item.sinal === '-' && 'perda'" x-text="item.sinal + item.valor + ' ' + item.simbolo + '/s'"></span>
+                </template>
+              </p>
+              <p class="porque" x-show="oficioAberto().porque" x-text="oficioAberto().porque"></p>
+              <button type="button" class="largo" x-show="oficioAberto().porque === '' && !emOficio(oficioAberto().id)" @click="oficio(oficioAberto().id)" :disabled="!podeOficio()">Trabalhar</button>
+              <button type="button" class="largo" x-show="emOficio(oficioAberto().id)" @click="pararOficio()">Cancelar</button>
+            </div>
+          </div>
+          </template>
+          <section class="cartao">
+            <h2 class="sec-titulo">Registo</h2>
+            <p class="vazio" x-show="!heroi.notas.length">Ainda não há nada.</p>
+            <ul class="notas" x-show="heroi.notas.length">
+              <template x-for="(nota, i) in heroi.notas" :key="i">
+                <li x-text="nota"></li>
+              </template>
+            </ul>
           </section>
           </div>
 

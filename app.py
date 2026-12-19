@@ -123,126 +123,403 @@ MERCADO = (
     },
     {
         "id": "faca",
-        "nome": "Faca de caça",
-        "compra": "a Faca de caça",
-        "efeito": "+4 💪",
-        "preco": 16,
+        "nome": "Faca",
+        "compra": "a Faca",
+        "efeito": "+4 💪 -1 🏃",
+        "preco": 5,
         "tipo": "unico",
         "slot": "arma",
         "slot_nome": "Arma",
-        "ganhos": {"forca": 4},
+        "ganhos": {"forca": 4, "destreza": -1},
     },
     {
-        "id": "espada",
-        "nome": "Espada",
-        "compra": "a Espada",
-        "efeito": "+10 💪",
-        "preco": 40,
+        "id": "lanca",
+        "nome": "Lança",
+        "compra": "a Lança",
+        "efeito": "+20 💪 -5 🏃 · duas mãos",
+        "preco": 15,
         "tipo": "unico",
         "slot": "arma",
         "slot_nome": "Arma",
-        "ganhos": {"forca": 10},
+        "slots": ("arma", "escudo"),
+        "ganhos": {"forca": 20, "destreza": -5},
     },
     {
         "id": "arco",
         "nome": "Arco",
         "compra": "o Arco",
-        "efeito": "+5 💪 +8 🏃",
-        "preco": 40,
+        "efeito": "+10 💪 · duas mãos",
+        "preco": 35,
         "tipo": "unico",
         "slot": "arma",
         "slot_nome": "Arma",
-        "ganhos": {"forca": 5, "destreza": 8},
+        "slots": ("arma", "escudo"),
+        "ganhos": {"forca": 10},
+    },
+    {
+        "id": "adaga",
+        "nome": "Adaga",
+        "compra": "a Adaga",
+        "efeito": "+12 💪 -2 🏃",
+        "preco": 30,
+        "tipo": "unico",
+        "slot": "arma",
+        "slot_nome": "Arma",
+        "ganhos": {"forca": 12, "destreza": -2},
     },
     {
         "id": "machado",
         "nome": "Machado",
         "compra": "o Machado",
-        "efeito": "+16 💪",
-        "preco": 64,
+        "efeito": "+35 💪 -15 🏃 · duas mãos",
+        "preco": 60,
         "tipo": "unico",
         "slot": "arma",
         "slot_nome": "Arma",
-        "ganhos": {"forca": 16},
+        "slots": ("arma", "escudo"),
+        "ganhos": {"forca": 35, "destreza": -15},
     },
     {
-        "id": "botas",
-        "nome": "Botas silenciosas",
-        "compra": "as Botas silenciosas",
-        "efeito": "+8 🏃",
-        "preco": 24,
+        "id": "mangual",
+        "nome": "Mangual",
+        "compra": "o Mangual",
+        "efeito": "+30 💪 -15 🏃",
+        "preco": 90,
         "tipo": "unico",
-        "slot": "pes",
-        "slot_nome": "Pés",
-        "ganhos": {"destreza": 8},
+        "slot": "arma",
+        "slot_nome": "Arma",
+        "ganhos": {"forca": 30, "destreza": -15},
+    },
+    {
+        "id": "besta",
+        "nome": "Besta",
+        "compra": "a Besta",
+        "efeito": "+15 💪 · duas mãos",
+        "preco": 100,
+        "tipo": "unico",
+        "slot": "arma",
+        "slot_nome": "Arma",
+        "slots": ("arma", "escudo"),
+        "ganhos": {"forca": 15},
+    },
+    {
+        "id": "maca",
+        "nome": "Maça",
+        "compra": "a Maça",
+        "efeito": "+28 💪 -8 🏃",
+        "preco": 120,
+        "tipo": "unico",
+        "slot": "arma",
+        "slot_nome": "Arma",
+        "ganhos": {"forca": 28, "destreza": -8},
+    },
+    {
+        "id": "martelo",
+        "nome": "Martelo de Guerra",
+        "compra": "o Martelo de Guerra",
+        "efeito": "+30 💪 -8 🏃",
+        "preco": 140,
+        "tipo": "unico",
+        "slot": "arma",
+        "slot_nome": "Arma",
+        "ganhos": {"forca": 30, "destreza": -8},
+    },
+    {
+        "id": "alabarda",
+        "nome": "Alabarda",
+        "compra": "a Alabarda",
+        "efeito": "+35 💪 -12 🏃 · duas mãos",
+        "preco": 180,
+        "tipo": "unico",
+        "slot": "arma",
+        "slot_nome": "Arma",
+        "slots": ("arma", "escudo"),
+        "ganhos": {"forca": 35, "destreza": -12},
+    },
+    {
+        "id": "espada",
+        "nome": "Espada",
+        "compra": "a Espada",
+        "efeito": "+25 💪 -4 🏃",
+        "preco": 220,
+        "tipo": "unico",
+        "slot": "arma",
+        "slot_nome": "Arma",
+        "ganhos": {"forca": 25, "destreza": -4},
+    },
+    {
+        "id": "montante",
+        "nome": "Montante",
+        "compra": "o Montante",
+        "efeito": "+40 💪 -15 🏃 · duas mãos",
+        "preco": 500,
+        "tipo": "unico",
+        "slot": "arma",
+        "slot_nome": "Arma",
+        "slots": ("arma", "escudo"),
+        "ganhos": {"forca": 40, "destreza": -15},
+    },
+    {
+        "id": "broquel",
+        "nome": "Broquel",
+        "compra": "o Broquel",
+        "efeito": "-1 🏃 +6 🛡️",
+        "preco": 10,
+        "tipo": "unico",
+        "slot": "escudo",
+        "slot_nome": "Escudo",
+        "ganhos": {"destreza": -1, "armadura": 6},
+    },
+    {
+        "id": "escudo_redondo",
+        "nome": "Escudo redondo",
+        "compra": "o Escudo redondo",
+        "efeito": "-2 🏃 +12 🛡️",
+        "preco": 25,
+        "tipo": "unico",
+        "slot": "escudo",
+        "slot_nome": "Escudo",
+        "ganhos": {"destreza": -2, "armadura": 12},
+    },
+    {
+        "id": "escudo_cavaleiro",
+        "nome": "Escudo de cavaleiro",
+        "compra": "o Escudo de cavaleiro",
+        "efeito": "-4 🏃 +20 🛡️",
+        "preco": 60,
+        "tipo": "unico",
+        "slot": "escudo",
+        "slot_nome": "Escudo",
+        "ganhos": {"destreza": -4, "armadura": 20},
+    },
+    {
+        "id": "escudo_torre",
+        "nome": "Escudo de torre",
+        "compra": "o Escudo de torre",
+        "efeito": "-10 🏃 +35 🛡️",
+        "preco": 120,
+        "tipo": "unico",
+        "slot": "escudo",
+        "slot_nome": "Escudo",
+        "ganhos": {"destreza": -10, "armadura": 35},
+    },
+    {
+        "id": "couro",
+        "nome": "Couro",
+        "compra": "o Couro",
+        "efeito": "-2 🏃 +5 🛡️",
+        "preco": 50,
+        "tipo": "unico",
+        "slot": "corpo",
+        "slot_nome": "Tronco",
+        "ganhos": {"destreza": -2, "armadura": 5},
     },
     {
         "id": "cota",
         "nome": "Cota de malha",
         "compra": "a Cota de malha",
-        "efeito": "+4 🛡️",
-        "preco": 32,
+        "efeito": "-5 🏃 +15 🛡️",
+        "preco": 150,
         "tipo": "unico",
         "slot": "corpo",
-        "slot_nome": "Corpo",
-        "ganhos": {"armadura": 4},
+        "slot_nome": "Tronco",
+        "ganhos": {"destreza": -5, "armadura": 15},
+    },
+    {
+        "id": "brigantina",
+        "nome": "Brigantina",
+        "compra": "a Brigantina",
+        "efeito": "-8 🏃 +20 🛡️",
+        "preco": 220,
+        "tipo": "unico",
+        "slot": "corpo",
+        "slot_nome": "Tronco",
+        "ganhos": {"destreza": -8, "armadura": 20},
     },
     {
         "id": "peitoral",
         "nome": "Peitoral",
         "compra": "o Peitoral",
-        "efeito": "+7 🛡️",
-        "preco": 56,
+        "efeito": "-12 🏃 +30 🛡️",
+        "preco": 500,
         "tipo": "unico",
         "slot": "corpo",
-        "slot_nome": "Corpo",
-        "ganhos": {"armadura": 7},
+        "slot_nome": "Tronco",
+        "ganhos": {"destreza": -12, "armadura": 30},
+    },
+    {
+        "id": "placas",
+        "nome": "Armadura de placas",
+        "compra": "a Armadura de placas",
+        "efeito": "-15 🏃 +40 🛡️",
+        "preco": 800,
+        "tipo": "unico",
+        "slot": "tudo",
+        "slot_nome": "Tudo",
+        "slots": ("cabeca", "corpo", "calcas", "pes", "maos"),
+        "ganhos": {"destreza": -15, "armadura": 40},
+    },
+    {
+        "id": "coifa",
+        "nome": "Coifa de malha",
+        "compra": "a Coifa de malha",
+        "efeito": "-1 🏃 +4 🛡️",
+        "preco": 50,
+        "tipo": "unico",
+        "slot": "cabeca",
+        "slot_nome": "Cabeça",
+        "ganhos": {"destreza": -1, "armadura": 4},
+    },
+    {
+        "id": "capacete",
+        "nome": "Capacete de ferro",
+        "compra": "o Capacete de ferro",
+        "efeito": "-3 🏃 +8 🛡️",
+        "preco": 90,
+        "tipo": "unico",
+        "slot": "cabeca",
+        "slot_nome": "Cabeça",
+        "ganhos": {"destreza": -3, "armadura": 8},
     },
     {
         "id": "elmo",
         "nome": "Elmo",
         "compra": "o Elmo",
-        "efeito": "+3 🛡️",
-        "preco": 24,
+        "efeito": "-4 🏃 +10 🛡️",
+        "preco": 120,
         "tipo": "unico",
         "slot": "cabeca",
         "slot_nome": "Cabeça",
-        "ganhos": {"armadura": 3},
+        "ganhos": {"destreza": -4, "armadura": 10},
     },
     {
-        "id": "luvas",
-        "nome": "Luvas de luta",
-        "compra": "as Luvas de luta",
-        "efeito": "+4 💪 +6 🏃",
-        "preco": 36,
+        "id": "couro_calcas",
+        "nome": "Couro",
+        "compra": "o Couro das calças",
+        "efeito": "-1 🏃 +4 🛡️",
+        "preco": 35,
+        "tipo": "unico",
+        "slot": "calcas",
+        "slot_nome": "Calças",
+        "ganhos": {"destreza": -1, "armadura": 4},
+    },
+    {
+        "id": "chausses",
+        "nome": "Chausses de malha",
+        "compra": "as Chausses de malha",
+        "efeito": "-3 🏃 +10 🛡️",
+        "preco": 110,
+        "tipo": "unico",
+        "slot": "calcas",
+        "slot_nome": "Calças",
+        "ganhos": {"destreza": -3, "armadura": 10},
+    },
+    {
+        "id": "grevas",
+        "nome": "Grevas",
+        "compra": "as Grevas",
+        "efeito": "-6 🏃 +18 🛡️",
+        "preco": 280,
+        "tipo": "unico",
+        "slot": "calcas",
+        "slot_nome": "Calças",
+        "ganhos": {"destreza": -6, "armadura": 18},
+    },
+    {
+        "id": "couro_botas",
+        "nome": "Couro",
+        "compra": "o Couro das botas",
+        "efeito": "-1 🏃 +3 🛡️",
+        "preco": 25,
+        "tipo": "unico",
+        "slot": "pes",
+        "slot_nome": "Botas",
+        "ganhos": {"destreza": -1, "armadura": 3},
+    },
+    {
+        "id": "biqueira",
+        "nome": "Biqueira de ferro",
+        "compra": "a Biqueira de ferro",
+        "efeito": "-2 🏃 +6 🛡️",
+        "preco": 60,
+        "tipo": "unico",
+        "slot": "pes",
+        "slot_nome": "Botas",
+        "ganhos": {"destreza": -2, "armadura": 6},
+    },
+    {
+        "id": "sollerets",
+        "nome": "Sollerets",
+        "compra": "os Sollerets",
+        "efeito": "-4 🏃 +12 🛡️",
+        "preco": 160,
+        "tipo": "unico",
+        "slot": "pes",
+        "slot_nome": "Botas",
+        "ganhos": {"destreza": -4, "armadura": 12},
+    },
+    {
+        "id": "couro_luvas",
+        "nome": "Couro",
+        "compra": "o Couro das luvas",
+        "efeito": "+2 🛡️",
+        "preco": 15,
         "tipo": "unico",
         "slot": "maos",
-        "slot_nome": "Mãos",
-        "ganhos": {"forca": 4, "destreza": 6},
+        "slot_nome": "Luvas",
+        "ganhos": {"armadura": 2},
     },
     {
-        "id": "cinto",
-        "nome": "Cinto",
-        "compra": "o Cinto",
-        "efeito": "+6 ❤️",
-        "preco": 40,
+        "id": "malha_luvas",
+        "nome": "Malha",
+        "compra": "a Malha das luvas",
+        "efeito": "-1 🏃 +5 🛡️",
+        "preco": 45,
         "tipo": "unico",
-        "slot": "cintura",
-        "slot_nome": "Cintura",
-        "ganhos": {"constituicao": 6},
+        "slot": "maos",
+        "slot_nome": "Luvas",
+        "ganhos": {"destreza": -1, "armadura": 5},
     },
     {
-        "id": "amuleto",
-        "nome": "Amuleto",
-        "compra": "o Amuleto",
-        "efeito": "+40 ⚡",
-        "preco": 28,
+        "id": "aco_luvas",
+        "nome": "Aço",
+        "compra": "o Aço das luvas",
+        "efeito": "-3 🏃 +10 🛡️",
+        "preco": 130,
         "tipo": "unico",
-        "slot": "pescoco",
-        "slot_nome": "Pescoço",
-        "ganhos": {"stamina_max": 40},
+        "slot": "maos",
+        "slot_nome": "Luvas",
+        "ganhos": {"destreza": -3, "armadura": 10},
     },
 )
+
+# Bónus do catálogo anterior. Serve só para acertar o herói que já os tinha equipados.
+GANHOS_ANTIGOS = {
+    "faca": {"forca": 4},
+    "espada": {"forca": 10},
+    "arco": {"forca": 5, "destreza": 8},
+    "machado": {"forca": 16},
+    "botas": {"destreza": 8},
+    "cota": {"armadura": 4},
+    "peitoral": {"armadura": 7},
+    "elmo": {"armadura": 3},
+    "luvas": {"forca": 4, "destreza": 6},
+    "cinto": {"constituicao": 6},
+    "amuleto": {"stamina_max": 40},
+}
+PRECO_ANTIGO = {
+    "faca": 16,
+    "espada": 40,
+    "arco": 40,
+    "machado": 64,
+    "botas": 24,
+    "cota": 32,
+    "peitoral": 56,
+    "elmo": 24,
+    "luvas": 36,
+    "cinto": 40,
+    "amuleto": 28,
+}
 MERCADO_POR_ID = {item["id"]: item for item in MERCADO}
 
 # HP regenera sozinho: 1 ponto a cada 10 segundos, mesmo parado.
@@ -964,6 +1241,12 @@ def concluir(heroi, agora=None):
     return True
 
 
+def slots_item(item):
+    if item.get("slots"):
+        return tuple(item["slots"])
+    return (item["slot"],)
+
+
 def inventario_publico(heroi):
     lista = []
     for item_id in heroi["itens"]:
@@ -976,6 +1259,7 @@ def inventario_publico(heroi):
             "efeito": item["efeito"],
             "slot": item["slot_nome"],
             "zona": item["slot"],
+            "zonas": list(slots_item(item)),
             "equipado": item["id"] in heroi["equipados"],
         })
     return lista
@@ -1064,6 +1348,8 @@ def estado_publico(heroi):
                 "venda": preco_venda(item),
                 "teu": item["tipo"] == "unico" and item["id"] in heroi["itens"],
                 "pode": pode_comprar(heroi, item),
+                "tipo": item["tipo"],
+                "grupo": "consumivel" if item["tipo"] != "unico" else item["slot"],
             }
             for item in MERCADO
         ],
@@ -1239,7 +1525,7 @@ def gravar(conn, heroi):
             pv = ?, ouro = ?, ocupado_ate = ?, ocupado_total = ?, ocupado_tipo = ?,
             ocupado_alvo = ?, combate = ?, notas = ?, stamina = ?, stamina_em = ?,
             stamina_max = ?, stamina_taxa = ?, itens = ?, armadura = ?, ouro_frac = ?, pv_em = ?,
-            equipados = ?, luta = ?
+            equipados = ?, luta = ?, modelo = ?
         WHERE id = 1
         """,
         (
@@ -1257,14 +1543,45 @@ def gravar(conn, heroi):
             heroi.get("pv_em") or 0,
             json.dumps(heroi.get("equipados") or [], ensure_ascii=False),
             json.dumps(heroi["luta"], ensure_ascii=False) if heroi.get("luta") else "",
+            int(heroi.get("modelo") or 2),
         ),
     )
+
+
+def migrar_catalogo(heroi):
+    """Troca o equipamento antigo pelo catálogo novo, uma vez."""
+    if int(heroi.get("modelo") or 2) >= 3:
+        return
+    for item_id in list(heroi.get("equipados") or []):
+        antigo = GANHOS_ANTIGOS.get(item_id)
+        if antigo:
+            retirar_ganhos(heroi, antigo)
+        novo = MERCADO_POR_ID.get(item_id)
+        if novo and novo.get("tipo") == "unico":
+            aplicar_ganhos(heroi, novo["ganhos"])
+        else:
+            heroi["equipados"] = [atual for atual in heroi["equipados"] if atual != item_id]
+    saidos = []
+    for item_id in list(heroi.get("itens") or []):
+        item = MERCADO_POR_ID.get(item_id)
+        if item is not None and item.get("tipo") == "unico":
+            continue
+        heroi["itens"] = [atual for atual in heroi["itens"] if atual != item_id]
+        if item_id in PRECO_ANTIGO:
+            valor = PRECO_ANTIGO[item_id] // 2
+            definir_ouro(heroi, ouro_total(heroi) + valor)
+            saidos.append(item_id)
+    if saidos:
+        heroi["notas"].append("O equipamento mudou. Recebeste " + texto_numero(sum(PRECO_ANTIGO[item_id] // 2 for item_id in saidos)) + " 💰 pelas peças que saíram.")
+        heroi["notas"] = heroi["notas"][-20:]
+    heroi["modelo"] = 3
 
 
 def carregar(conn):
     heroi = ler_heroi(conn)
     if heroi is None:
         return None
+    migrar_catalogo(heroi)
     agora = time.time()
     if heroi["ocupado_tipo"] == "profissao":
         profissao = PROFISSOES_POR_ID.get(heroi["ocupado_alvo"])
@@ -1365,19 +1682,20 @@ def equipar_item(heroi, item):
         heroi["notas"].append(f"Guardaste {item['compra']}.")
         heroi["notas"] = heroi["notas"][-20:]
         return ""
-    outro = None
-    for item_id in heroi["equipados"]:
+    ocupados = set(slots_item(item))
+    outros = []
+    for item_id in list(heroi["equipados"]):
         candidato = MERCADO_POR_ID.get(item_id)
-        if candidato and candidato.get("slot") == item["slot"]:
-            outro = candidato
-            break
-    if outro:
+        if candidato and ocupados.intersection(slots_item(candidato)):
+            outros.append(candidato)
+    for outro in outros:
         guardar_item(heroi, outro)
     aplicar_ganhos(heroi, item["ganhos"])
     heroi["equipados"].append(item["id"])
     nota = f"Equipaste {item['compra']}."
-    if outro:
-        nota = f"Guardaste {outro['compra']}. {nota}"
+    if outros:
+        guardados = " ".join(f"Guardaste {outro['compra']}." for outro in outros)
+        nota = f"{guardados} {nota}"
     heroi["notas"].append(nota)
     heroi["notas"] = heroi["notas"][-20:]
     return ""
@@ -1425,7 +1743,7 @@ def criar():
                 id, nome, nivel, xp, forca, destreza, constituicao, inteligencia, pv, ouro,
                 ocupado_ate, ocupado_total, ocupado_tipo, ocupado_alvo, combate, notas,
                 stamina, stamina_em, stamina_max, modelo
-            ) VALUES (1, ?, 1, 0, ?, ?, ?, ?, ?, ?, 0, 0, '', '', '[]', '[]', ?, ?, ?, 2)
+            ) VALUES (1, ?, 1, 0, ?, ?, ?, ?, ?, ?, 0, 0, '', '', '[]', '[]', ?, ?, ?, 3)
             """,
             (
                 nome, DANO_INICIAL, ATRIBUTO_INICIAL, ATRIBUTO_INICIAL, ATRIBUTO_INICIAL, pv, OURO_INICIAL,

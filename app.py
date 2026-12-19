@@ -975,6 +975,7 @@ def inventario_publico(heroi):
             "nome": item["nome"],
             "efeito": item["efeito"],
             "slot": item["slot_nome"],
+            "zona": item["slot"],
             "equipado": item["id"] in heroi["equipados"],
         })
     return lista

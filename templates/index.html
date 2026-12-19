@@ -432,6 +432,79 @@
       color: #b3a48e;
     }
     .vazio { margin: 0; color: #8d8070; }
+    .equipar {
+      display: grid;
+      grid-template-columns: 15rem minmax(0, 1fr);
+      gap: 1rem;
+      align-items: start;
+      margin-top: 0.7rem;
+    }
+    .boneco {
+      position: relative;
+      height: 20rem;
+    }
+    .boneco svg {
+      position: absolute;
+      left: 50%;
+      top: 1.6rem;
+      width: 5.4rem;
+      height: 16.5rem;
+      transform: translateX(-50%);
+    }
+    .zona {
+      position: absolute;
+      width: 4.6rem;
+      font-size: 0.68rem;
+      line-height: 1.15;
+      text-align: center;
+    }
+    .zona .zona-nome {
+      display: block;
+      color: #b3a48e;
+      font-size: 0.62rem;
+    }
+    .zona.cabeca { top: 0; left: 50%; transform: translateX(-50%); }
+    .zona.pescoco { top: 3.1rem; right: 0; text-align: left; }
+    .zona.corpo { top: 6.4rem; left: 0; text-align: right; }
+    .zona.maos { top: 9.1rem; left: 0; text-align: right; }
+    .zona.arma { top: 7.6rem; right: 0; text-align: left; }
+    .zona.cintura { top: 11.2rem; right: 0; text-align: left; }
+    .zona.pes { bottom: 0; left: 50%; transform: translateX(-50%); }
+    .tabela-itens {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+    .tabela-itens th,
+    .tabela-itens td {
+      padding: 0.28rem 0.3rem;
+      border-bottom: 1px solid #2c261f;
+      text-align: left;
+      vertical-align: middle;
+    }
+    .tabela-itens tr.mesma-zona td { border-bottom: 0; }
+    .tabela-itens th {
+      color: #b3a48e;
+      font-size: 0.72rem;
+      font-weight: 650;
+    }
+    .tabela-itens td.zona-item {
+      color: #b3a48e;
+      white-space: nowrap;
+      width: 4.6rem;
+    }
+    .tabela-itens td.acao { text-align: right; width: 1%; }
+    .tabela-itens button {
+      padding: 0.18rem 0.45rem;
+      font-size: 0.75rem;
+    }
+    .tabela-itens .efeito {
+      color: #a89880;
+      font-size: 0.72rem;
+    }
+    @media (max-width: 720px) {
+      .equipar { grid-template-columns: 1fr; }
+    }
     .atividade { margin: 0.35rem 0 0; }
     .cartao > .treino-linha .atividade { margin: 0; }
     @media (max-width: 720px) {
@@ -474,6 +547,15 @@
         agora: Date.now() / 1000,
         desvio: 0,
         ecra: "visao",
+        zonas: [
+          { id: "cabeca", nome: "Cabeça" },
+          { id: "pescoco", nome: "Pescoço" },
+          { id: "corpo", nome: "Corpo" },
+          { id: "maos", nome: "Mãos" },
+          { id: "arma", nome: "Arma" },
+          { id: "cintura", nome: "Cintura" },
+          { id: "pes", nome: "Pés" },
+        ],
         sitio: "",
         popup: "",
         troca: null,
@@ -635,6 +717,27 @@
           if (!h || h.ocupado_tipo !== "profissao") return "";
           const ativo = (lugar.oficios || []).find((oficio) => oficio.id === h.ocupado_alvo);
           return ativo ? ativo.nome : "";
+        },
+        equipadoNaZona(zona) {
+          const item = ((this.heroi && this.heroi.inventario) || []).find((linha) => linha.zona === zona && linha.equipado);
+          return item ? item.nome : "—";
+        },
+        itensDaZona(zona) {
+          return ((this.heroi && this.heroi.inventario) || []).filter((item) => item.zona === zona);
+        },
+        linhasItens() {
+          const linhas = [];
+          for (const zona of this.zonas) {
+            const itens = this.itensDaZona(zona.id);
+            if (!itens.length) {
+              linhas.push({ id: zona.id, zona: zona.nome, vazio: true, fimZona: true });
+              continue;
+            }
+            itens.forEach((item, i) => {
+              linhas.push({ id: item.id, zona: i === 0 ? zona.nome : "", item, vazio: false, fimZona: i === itens.length - 1 });
+            });
+          }
+          return linhas;
         },
         textoAtividade() {
           const h = this.heroi;
@@ -952,18 +1055,53 @@
 
           <section class="cartao" x-show="ecra === 'itens'">
             <h2 class="sec-titulo">Itens</h2>
-            <p class="vazio" x-show="!heroi.inventario.length">Ainda não tens itens.</p>
-            <template x-for="item in heroi.inventario" :key="item.id">
-              <div class="treino">
-                <div class="treino-linha">
-                  <div>
-                    <div class="nome-treino" x-text="item.nome"></div>
-                    <div class="efeito" x-text="item.slot + ' · ' + item.efeito"></div>
+            <div class="equipar">
+              <div class="boneco">
+                <svg viewBox="0 0 80 220" aria-hidden="true">
+                  <circle cx="40" cy="22" r="16" fill="#3a3228"></circle>
+                  <rect x="28" y="40" width="24" height="14" rx="6" fill="#3a3228"></rect>
+                  <rect x="22" y="54" width="36" height="62" rx="12" fill="#3a3228"></rect>
+                  <rect x="8" y="58" width="14" height="52" rx="7" fill="#3a3228"></rect>
+                  <rect x="58" y="58" width="14" height="52" rx="7" fill="#3a3228"></rect>
+                  <rect x="24" y="116" width="32" height="16" rx="6" fill="#3a3228"></rect>
+                  <rect x="24" y="132" width="13" height="70" rx="6" fill="#3a3228"></rect>
+                  <rect x="43" y="132" width="13" height="70" rx="6" fill="#3a3228"></rect>
+                </svg>
+                <template x-for="zona in zonas" :key="zona.id">
+                  <div class="zona" :class="zona.id">
+                    <span class="zona-nome" x-text="zona.nome"></span>
+                    <span x-text="equipadoNaZona(zona.id)"></span>
                   </div>
-                  <button type="button" :class="item.equipado ? 'equipado' : ''" @click="equipar(item.id)" x-text="item.equipado ? 'Desequipar' : 'Equipar'"></button>
-                </div>
+                </template>
               </div>
-            </template>
+              <div>
+                <p class="vazio" x-show="!heroi.inventario.length">Ainda não tens itens.</p>
+                <table class="tabela-itens" x-show="heroi.inventario.length">
+                  <thead>
+                    <tr>
+                      <th>Zona</th>
+                      <th>Item</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <template x-for="linha in linhasItens()" :key="linha.id">
+                      <tr :class="!linha.fimZona && 'mesma-zona'">
+                        <td class="zona-item" x-text="linha.zona"></td>
+                        <td>
+                          <span x-show="linha.vazio" class="vazio">Nada nesta zona.</span>
+                          <span x-show="!linha.vazio" x-text="linha.item ? linha.item.nome : ''"></span>
+                          <div class="efeito" x-show="!linha.vazio" x-text="linha.item ? linha.item.efeito : ''"></div>
+                        </td>
+                        <td class="acao">
+                          <button type="button" x-show="!linha.vazio" :class="linha.item && linha.item.equipado ? 'equipado' : ''" @click="linha.item && equipar(linha.item.id)" x-text="linha.item && linha.item.equipado ? 'Desequipar' : 'Equipar'"></button>
+                        </td>
+                      </tr>
+                    </template>
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </section>
 
           <section class="cartao" x-show="ecra === 'mercado'">

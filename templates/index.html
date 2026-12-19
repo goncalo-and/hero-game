@@ -140,6 +140,122 @@
       font-variant-numeric: tabular-nums;
     }
     .treino-linha .sec-titulo { margin: 0; }
+    .grelha {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(6.6rem, 1fr));
+      gap: 0.45rem;
+      margin-top: 0.7rem;
+    }
+    button.quadrado {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.15rem;
+      min-height: 4.4rem;
+      padding: 0.4rem 0.35rem;
+      background: #231e18;
+      border-color: #3a3228;
+      border-radius: 12px;
+      font-weight: 650;
+      line-height: 1.15;
+      text-align: center;
+    }
+    button.quadrado .oficio {
+      font-size: 0.68rem;
+      font-weight: 550;
+      line-height: 1.15;
+      color: #f0c14a;
+    }
+    button.quadrado.ativo {
+      background: #4a3418;
+      border-color: #e6b15a;
+      color: #f8e7c4;
+    }
+    .tabela-wrap {
+      margin-top: 0.7rem;
+      overflow-x: auto;
+    }
+    .tabela-oficios {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.9rem;
+    }
+    .tabela-oficios th,
+    .tabela-oficios td {
+      padding: 0.4rem 0.18rem;
+      border-bottom: 1px solid #3a3228;
+      text-align: center;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+    .tabela-oficios td.nome,
+    .tabela-oficios th.nome {
+      white-space: normal;
+    }
+    .tabela-oficios tbody tr { cursor: pointer; }
+    .tabela-oficios th {
+      color: #b3a48e;
+      font-size: 0.78rem;
+      font-weight: 650;
+    }
+    .tabela-oficios td.nome,
+    .tabela-oficios th.nome {
+      text-align: left;
+      padding-left: 0.15rem;
+    }
+    .tabela-oficios td.nome {
+      font-weight: 650;
+    }
+    .tabela-oficios .bonus {
+      margin-top: 0.1rem;
+      color: #cbbba4;
+      font-size: 0.75rem;
+      font-weight: 500;
+    }
+    .tabela-oficios .ritmo {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.15rem 0.45rem;
+      margin-top: 0.2rem;
+      font-size: 0.72rem;
+      font-weight: 500;
+    }
+    .tabela-oficios .taxa { white-space: nowrap; }
+    .tabela-oficios .taxa.perda,
+    .tabela-oficios td.perda,
+    .tabela-oficios tr.ativo td.perda { color: #e4584c; }
+    .tabela-oficios th.grupo {
+      border-bottom: 0;
+      padding-bottom: 0.1rem;
+    }
+    .tabela-oficios .eficiencia-baixa,
+    .tabela-oficios tr.ativo td.eficiencia-baixa { color: #e4584c; }
+    .tabela-oficios .eficiencia-media,
+    .tabela-oficios tr.ativo td.eficiencia-media { color: #f0c14a; }
+    .tabela-oficios .porque {
+      margin-top: 0.2rem;
+      color: #f0a090;
+      font-size: 0.72rem;
+      font-weight: 500;
+      line-height: 1.3;
+    }
+    .tabela-oficios tr.ativo td {
+      background: #4a3418;
+      color: #f8e7c4;
+    }
+    .tabela-oficios .a-trabalhar {
+      display: block;
+      margin-top: 0.1rem;
+      color: #f0c14a;
+      font-size: 0.68rem;
+      font-weight: 550;
+    }
+    .tabela-oficios button {
+      padding: 0.28rem 0.4rem;
+      font-size: 0.78rem;
+    }
     .atributo {
       display: flex;
       flex-direction: column;
@@ -232,6 +348,10 @@
       border-radius: 14px;
       padding: 1rem 1.1rem 1.15rem;
     }
+    .popup .bonus {
+      margin: 0.7rem 0 0;
+      color: #cbbba4;
+    }
     .simbolos {
       display: flex;
       flex-wrap: wrap;
@@ -251,6 +371,10 @@
     }
     .popup .taxa { white-space: nowrap; }
     .popup .taxa.perda { color: #e4584c; }
+    .popup .pergunta {
+      margin: 0.85rem 0 0;
+      line-height: 1.4;
+    }
     .popup .porque {
       margin: 0.9rem 0 0;
       color: #f0a090;
@@ -350,6 +474,7 @@
         ecra: "treinos",
         sitio: "",
         popup: "",
+        troca: null,
         async init() {
           await this.atualizar();
           this.pronto = true;
@@ -412,15 +537,25 @@
           }
         },
         criar() { return this.accao("/api/criar", { nome: this.nome }); },
-        treinar(id) { return this.accao("/api/treinar", { treino: id }); },
+        treinar(id) {
+          if (this.pedirTroca({ tipo: "treino", id, nome: this.nomeTreino(id) })) return;
+          return this.accao("/api/treinar", { treino: id });
+        },
         cancelar() { return this.accao("/api/cancelar"); },
-        lutar(id) { return this.accao("/api/lutar", { oponente: id }); },
+        lutar(id) {
+          const oponente = ((this.heroi && this.heroi.oponentes) || []).find((item) => item.id === id);
+          if (this.pedirTroca({ tipo: "luta", id, nome: oponente ? oponente.nome : "" })) return;
+          return this.accao("/api/lutar", { oponente: id });
+        },
         turno(acao) { return this.accao("/api/turno", { acao }); },
         descansar() { return this.accao("/api/descansar"); },
         comprar(id) { return this.accao("/api/comprar", { item: id }); },
         vender(id) { return this.accao("/api/vender", { item: id }); },
         equipar(id) { return this.accao("/api/equipar", { item: id }); },
-        oficio(id) { return this.accao("/api/profissao", { profissao: id }); },
+        oficio(id) {
+          if (this.pedirTroca({ tipo: "profissao", id, nome: this.nomeOficio(id) })) return;
+          return this.accao("/api/profissao", { profissao: id });
+        },
         pararOficio() { return this.accao("/api/parar-profissao"); },
         porTexto(el, texto) {
           if (el.textContent !== texto) el.textContent = texto;
@@ -466,12 +601,17 @@
         },
         podeOficio() {
           const h = this.heroi;
-          return !!h && !h.ocupado_tipo && !h.luta && this.staminaAtual() > 0;
+          if (!h || this.staminaAtual() <= 0) return false;
+          return !h.ocupado_tipo || h.ocupado_tipo === "treino";
         },
         lugarAtual() {
           const h = this.heroi;
           if (!h || !this.sitio) return null;
           return (h.sitios || []).find((lugar) => lugar.id === this.sitio) || null;
+        },
+        recomendadoDe(profissao, stat) {
+          const item = ((profissao && profissao.recomendado) || []).find((linha) => linha.stat === stat);
+          return item ? item.valor : "";
         },
         oficioAberto() {
           const lugar = this.lugarAtual();
@@ -480,6 +620,13 @@
         },
         abrirOficio(id) {
           this.popup = id;
+        },
+        ganhosDoOficio(profissao) {
+          return ((profissao && profissao.ritmo) || []).filter((item) => item.simbolo !== "⚡");
+        },
+        ritmoDe(profissao, simbolo) {
+          const item = ((profissao && profissao.ritmo) || []).find((linha) => linha.simbolo === simbolo);
+          return item ? item.sinal + item.valor : "";
         },
         oficioDoLugar(lugar) {
           const h = this.heroi;
@@ -511,11 +658,71 @@
         },
         podeTreinar(custo) {
           const h = this.heroi;
-          return !!h && !h.ocupado_tipo && !h.luta && this.staminaAtual() > 0;
+          if (!h || this.staminaAtual() <= 0) return false;
+          return !h.ocupado_tipo || h.ocupado_tipo === "profissao";
         },
         podeEnfrentar() {
           const h = this.heroi;
-          return !!h && !h.luta && !h.ocupado_tipo && this.pvAtual() > 0;
+          if (!h || h.luta || this.pvAtual() <= 0) return false;
+          return !h.ocupado_tipo || h.ocupado_tipo === "treino" || h.ocupado_tipo === "profissao";
+        },
+        atividade() {
+          const h = this.heroi;
+          if (!h) return "";
+          if (h.ocupado_tipo === "profissao" || h.ocupado_tipo === "treino") return h.ocupado_tipo;
+          if (h.luta) return "luta";
+          return "";
+        },
+        nomeOficio(id) {
+          for (const lugar of (this.heroi && this.heroi.sitios) || []) {
+            const oficio = (lugar.oficios || []).find((item) => item.id === id);
+            if (oficio) return oficio.nome;
+          }
+          return "";
+        },
+        nomeOficioAtivo() {
+          const h = this.heroi;
+          return h ? this.nomeOficio(h.ocupado_alvo) : "";
+        },
+        nomeTreino(id) {
+          const treino = ((this.heroi && this.heroi.treinos) || []).find((item) => item.id === id);
+          return treino ? treino.nome : "";
+        },
+        pedirTroca(para) {
+          const de = this.atividade();
+          if (!de || de === para.tipo) return false;
+          const origem = de === "profissao"
+            ? "Estás a trabalhar como " + this.nomeOficioAtivo()
+            : de === "treino"
+              ? "Estás a treinar " + this.nomeTreino(this.heroi.ocupado_alvo)
+              : "Estás a lutar contra " + this.heroi.luta.nome;
+          const destino = para.tipo === "treino"
+            ? "ir treinar " + para.nome
+            : para.tipo === "profissao"
+              ? "ir trabalhar como " + para.nome
+              : "enfrentar " + para.nome;
+          const verbo = de === "luta" ? "sair" : "parar";
+          const ir = para.tipo === "treino" ? "treinar" : para.tipo === "profissao" ? "trabalhar" : "lutar";
+          this.troca = {
+            de,
+            para,
+            pergunta: origem + ". Queres " + verbo + " para " + destino + "?",
+            botao: (de === "luta" ? "Sair" : "Parar") + " e " + ir,
+          };
+          return true;
+        },
+        async confirmarTroca() {
+          const troca = this.troca;
+          this.troca = null;
+          if (!troca) return;
+          if (troca.de === "profissao") await this.accao("/api/parar-profissao");
+          else if (troca.de === "treino") await this.accao("/api/cancelar");
+          else await this.accao("/api/sair-luta");
+          if (this.erro) return;
+          const id = troca.para.id;
+          if (troca.para.tipo === "treino") await this.accao("/api/treinar", { treino: id });
+          else if (troca.para.tipo === "profissao") await this.accao("/api/profissao", { profissao: id });
+          else await this.accao("/api/lutar", { oponente: id });
         },
         podeAgir() {
           const h = this.heroi;
@@ -532,7 +739,7 @@
     <nav class="menu" x-show="heroi" aria-label="Secções">
       <button type="button" :class="ecra === 'treinos' ? 'ativo' : ''" @click="ecra = 'treinos'">Treinos</button>
       <button type="button" :class="ecra === 'lutas' ? 'ativo' : ''" @click="ecra = 'lutas'">Lutas</button>
-      <button type="button" :class="ecra === 'profissoes' ? 'ativo' : ''" @click="ecra = 'profissoes'">Profissões</button>
+      <button type="button" :class="ecra === 'profissoes' ? 'ativo' : ''" @click="popup = ''; sitio = ''; ecra = 'profissoes'">Profissões</button>
       <button type="button" :class="ecra === 'itens' ? 'ativo' : ''" @click="ecra = 'itens'">Itens</button>
       <button type="button" :class="ecra === 'mercado' ? 'ativo' : ''" @click="ecra = 'mercado'">Mercado</button>
     </nav>
@@ -651,32 +858,53 @@
           <div x-show="ecra === 'profissoes'">
           <section class="cartao" x-show="!sitio">
             <h2 class="sec-titulo">Profissões</h2>
-            <template x-for="lugar in heroi.sitios || []" :key="lugar.id">
-              <div class="treino">
-                <div class="treino-linha">
-                  <div>
-                    <div class="nome-treino" x-text="lugar.nome"></div>
-                    <div class="efeito" x-text="lugar.resumo"></div>
-                    <div class="requisitos" x-show="oficioDoLugar(lugar)" x-text="'A trabalhar: ' + oficioDoLugar(lugar)"></div>
-                  </div>
-                  <button type="button" @click="sitio = lugar.id">Entrar</button>
-                </div>
-              </div>
-            </template>
+            <div class="grelha">
+              <template x-for="lugar in heroi.sitios || []" :key="lugar.id">
+                <button type="button" class="quadrado" :class="oficioDoLugar(lugar) && 'ativo'" @click="sitio = lugar.id">
+                  <span x-text="lugar.nome"></span>
+                  <span class="oficio" x-show="oficioDoLugar(lugar)" x-text="oficioDoLugar(lugar)"></span>
+                </button>
+              </template>
+            </div>
           </section>
           <section class="cartao" x-show="sitio">
             <div class="treino-linha">
               <h2 class="sec-titulo" x-text="lugarAtual() ? lugarAtual().nome : ''"></h2>
               <button type="button" @click="popup = ''; sitio = ''">Voltar</button>
             </div>
-            <template x-for="profissao in (lugarAtual() ? lugarAtual().oficios : [])" :key="profissao.id">
-              <div class="treino">
-                <div class="treino-linha">
-                  <button type="button" class="como-texto" @click="abrirOficio(profissao.id)" x-text="profissao.nome"></button>
-                  <button type="button" x-show="emOficio(profissao.id)" @click="pararOficio()">Cancelar</button>
-                </div>
-              </div>
-            </template>
+            <div class="tabela-wrap">
+              <table class="tabela-oficios">
+                <thead>
+                  <tr>
+                    <th class="nome">Ofício</th>
+                    <th>💪</th>
+                    <th>🏃</th>
+                    <th>🧠</th>
+                    <th>❤️</th>
+                    <th>Eficiência</th>
+                    <th>💰/s</th>
+                    <th>⚡/s</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <template x-for="profissao in (lugarAtual() ? lugarAtual().oficios : [])" :key="profissao.id">
+                    <tr :class="emOficio(profissao.id) && 'ativo'" @click="abrirOficio(profissao.id)">
+                      <td class="nome">
+                        <span x-text="profissao.nome"></span>
+                        <span class="a-trabalhar" x-show="emOficio(profissao.id)">a trabalhar</span>
+                      </td>
+                      <td x-text="recomendadoDe(profissao, 'forca')"></td>
+                      <td x-text="recomendadoDe(profissao, 'destreza')"></td>
+                      <td x-text="recomendadoDe(profissao, 'inteligencia')"></td>
+                      <td x-text="recomendadoDe(profissao, 'constituicao')"></td>
+                      <td :class="profissao.eficiencia < 50 ? 'eficiencia-baixa' : (profissao.eficiencia < 100 ? 'eficiencia-media' : '')" x-text="profissao.eficiencia + '%'"></td>
+                      <td x-text="ritmoDe(profissao, '💰')"></td>
+                      <td class="perda" x-text="'-' + profissao.gasto"></td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
           </section>
           <template x-if="oficioAberto()">
           <div class="popup-fundo" style="display: flex" @click.self="popup = ''" @keydown.escape.window="popup = ''">
@@ -685,16 +913,11 @@
                 <h2 class="sec-titulo" x-text="oficioAberto().nome"></h2>
                 <button type="button" @click="popup = ''">Fechar</button>
               </div>
-              <div class="simbolos">
-                <span>recomendado:</span>
-                <template x-for="item in oficioAberto().recomendado" :key="item.stat">
-                  <span x-text="item.valor + ' ' + item.simbolo"></span>
-                </template>
-              </div>
+              <p class="bonus" x-text="oficioAberto().bonus"></p>
               <p class="ritmo">
-                <span x-text="'eficiência ' + oficioAberto().eficiencia + '%:'"></span>
-                <template x-for="(item, i) in oficioAberto().ritmo" :key="i">
-                  <span class="taxa" :class="item.sinal === '-' && 'perda'" x-text="item.sinal + item.valor + ' ' + item.simbolo + '/s'"></span>
+                <span>por segundo:</span>
+                <template x-for="(item, i) in ganhosDoOficio(oficioAberto())" :key="i">
+                  <span class="taxa" x-text="item.sinal + item.valor + ' ' + item.simbolo + '/s'"></span>
                 </template>
               </p>
               <p class="porque" x-show="oficioAberto().porque" x-text="oficioAberto().porque"></p>
@@ -744,6 +967,16 @@
               </div>
             </template>
           </section>
+          <template x-if="troca">
+          <div class="popup-fundo" style="display: flex" @click.self="troca = null" @keydown.escape.window="troca = null">
+            <div class="popup" role="dialog" aria-modal="true">
+              <h2 class="sec-titulo">Queres mudar?</h2>
+              <p class="pergunta" x-text="troca.pergunta"></p>
+              <button type="button" class="largo" @click="confirmarTroca()" x-text="troca.botao"></button>
+              <button type="button" class="largo" @click="troca = null">Ficar</button>
+            </div>
+          </div>
+          </template>
         </div>
       </template>
     </div>

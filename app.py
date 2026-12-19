@@ -257,402 +257,63 @@ SITIOS = (
         "id": "taberna",
         "nome": "Taberna",
         "oficios": (
-            {
-                "id": "moco",
-                "nome": "Moço de recados",
-                "gasto": 0.2,
-                "recomendado": {"destreza": 16},
-            },
-            {
-                "id": "empregado",
-                "nome": "Empregado de mesa",
-                "gasto": 0.45,
-                "recomendado": {"destreza": 34},
-            },
-            {
-                "id": "assador",
-                "nome": "Assador",
-                "gasto": 0.8,
-                "recomendado": {"forca": 32, "constituicao": 28},
-            },
-            {
-                "id": "cozinheiro",
-                "nome": "Cozinheiro",
-                "gasto": 0.65,
-                "recomendado": {"inteligencia": 36, "constituicao": 30},
-            },
-            {
-                "id": "taberneiro",
-                "nome": "Taberneiro",
-                "gasto": 0.15,
-                "recomendado": {"inteligencia": 48},
-            },
-            {
-                "id": "seguranca",
-                "nome": "Segurança",
-                "gasto": 0.9,
-                "recomendado": {"forca": 44, "constituicao": 40},
-            },
+            {"id": "empregado", "nome": "Empregado de mesa", "bonus": "dinheiro", "gasto": 0.2, "recomendado": {"destreza": 20, "inteligencia": 10}},
+            {"id": "assador", "nome": "Assador", "bonus": "carne assada", "gasto": 0.5, "recomendado": {"forca": 40, "destreza": 20, "constituicao": 20}},
+            {"id": "cozinheiro", "nome": "Cozinheiro", "bonus": "comida", "gasto": 0.5, "recomendado": {"destreza": 60, "inteligencia": 30, "constituicao": 30}},
+            {"id": "taberneiro", "nome": "Taberneiro", "bonus": "renda passiva", "gasto": 0.4, "recomendado": {"inteligencia": 100}},
         ),
     },
     {
         "id": "campo",
         "nome": "Campo",
         "oficios": (
-            {
-                "id": "ceifeiro",
-                "nome": "Ceifeiro",
-                "gasto": 0.7,
-                "recomendado": {"forca": 14, "constituicao": 14},
-            },
-            {
-                "id": "pastor",
-                "nome": "Pastor",
-                "gasto": 0.3,
-                "recomendado": {"constituicao": 28, "destreza": 36},
-            },
-            {
-                "id": "hortelao",
-                "nome": "Hortelão",
-                "gasto": 0.35,
-                "recomendado": {"inteligencia": 34, "destreza": 32},
-            },
-            {
-                "id": "moleiro",
-                "nome": "Moleiro",
-                "gasto": 0.45,
-                "recomendado": {"inteligencia": 42, "forca": 36},
-            },
-        ),
-    },
-    {
-        "id": "padaria",
-        "nome": "Padaria",
-        "oficios": (
-            {
-                "id": "amassador",
-                "nome": "Amassador",
-                "gasto": 0.65,
-                "recomendado": {"forca": 14, "constituicao": 14},
-            },
-            {
-                "id": "padeiro",
-                "nome": "Padeiro",
-                "gasto": 0.45,
-                "recomendado": {"constituicao": 30, "inteligencia": 32},
-            },
-            {
-                "id": "pasteleiro",
-                "nome": "Pasteleiro",
-                "gasto": 0.3,
-                "recomendado": {"destreza": 40, "inteligencia": 40},
-            },
-        ),
-    },
-    {
-        "id": "talho",
-        "nome": "Talho",
-        "oficios": (
-            {
-                "id": "talhante",
-                "nome": "Talhante",
-                "gasto": 0.7,
-                "recomendado": {"forca": 18, "constituicao": 16},
-            },
-            {
-                "id": "salsicheiro",
-                "nome": "Salsicheiro",
-                "gasto": 0.4,
-                "recomendado": {"destreza": 34, "inteligencia": 34},
-            },
-            {
-                "id": "fumeiro",
-                "nome": "Fumeiro",
-                "gasto": 0.28,
-                "recomendado": {"inteligencia": 40, "constituicao": 34},
-            },
+            {"id": "lenhador", "nome": "Lenhador", "bonus": "madeira", "gasto": 0.8, "recomendado": {"forca": 100, "constituicao": 50}},
+            {"id": "agricultor", "nome": "Agricultor", "bonus": "comida", "gasto": 0.5, "recomendado": {"forca": 50, "constituicao": 25}},
+            {"id": "pastor", "nome": "Pastor", "bonus": "gado", "gasto": 0.4, "recomendado": {"inteligencia": 15, "constituicao": 30}},
+            {"id": "moleiro", "nome": "Moleiro", "bonus": "farinha", "gasto": 0.2, "recomendado": {"forca": 20, "inteligencia": 40}},
         ),
     },
     {
         "id": "mercado",
         "nome": "Mercado",
         "oficios": (
-            {
-                "id": "almocreve",
-                "nome": "Almocreve",
-                "gasto": 0.6,
-                "recomendado": {"forca": 16, "constituicao": 14},
-            },
-            {
-                "id": "pregoeiro",
-                "nome": "Pregoeiro",
-                "gasto": 0.35,
-                "recomendado": {"destreza": 40, "constituicao": 34},
-            },
-            {
-                "id": "comerciante",
-                "nome": "Comerciante",
-                "gasto": 0.2,
-                "recomendado": {"inteligencia": 46, "destreza": 42},
-            },
+            {"id": "padeiro", "nome": "Padeiro", "bonus": "pão", "gasto": 0.5, "recomendado": {"forca": 50}},
+            {"id": "talhante", "nome": "Talhante", "bonus": "carne crua", "gasto": 0.4, "recomendado": {"forca": 40, "constituicao": 20}},
+            {"id": "comerciante", "nome": "Comerciante", "bonus": "itens do mercado", "gasto": 0.1, "recomendado": {"destreza": 20, "inteligencia": 80}},
         ),
     },
     {
-        "id": "alfaiataria",
-        "nome": "Alfaiataria",
+        "id": "oficina",
+        "nome": "Oficina",
         "oficios": (
-            {
-                "id": "cerzideira",
-                "nome": "Cerzideira",
-                "gasto": 0.2,
-                "recomendado": {"destreza": 14},
-            },
-            {
-                "id": "alfaiate",
-                "nome": "Alfaiate",
-                "gasto": 0.35,
-                "recomendado": {"destreza": 36, "inteligencia": 28},
-            },
-            {
-                "id": "tintureiro",
-                "nome": "Tintureiro",
-                "gasto": 0.4,
-                "recomendado": {"inteligencia": 40, "constituicao": 32},
-            },
-        ),
-    },
-    {
-        "id": "olaria",
-        "nome": "Olaria",
-        "oficios": (
-            {
-                "id": "barreiro",
-                "nome": "Barreiro",
-                "gasto": 0.6,
-                "recomendado": {"forca": 14, "constituicao": 14},
-            },
-            {
-                "id": "oleiro",
-                "nome": "Oleiro",
-                "gasto": 0.3,
-                "recomendado": {"destreza": 36},
-            },
-            {
-                "id": "esmaltador",
-                "nome": "Esmaltador",
-                "gasto": 0.25,
-                "recomendado": {"inteligencia": 40, "destreza": 38},
-            },
-        ),
-    },
-    {
-        "id": "forja",
-        "nome": "Forja",
-        "oficios": (
-            {
-                "id": "foleiro",
-                "nome": "Foleiro",
-                "gasto": 0.5,
-                "recomendado": {"constituicao": 14, "forca": 12},
-            },
-            {
-                "id": "ferreiro",
-                "nome": "Ferreiro",
-                "gasto": 0.9,
-                "recomendado": {"forca": 38, "constituicao": 32},
-            },
-            {
-                "id": "ferrador",
-                "nome": "Ferrador",
-                "gasto": 0.75,
-                "recomendado": {"forca": 44, "destreza": 40},
-            },
-            {
-                "id": "cutileiro",
-                "nome": "Cutileiro",
-                "gasto": 0.45,
-                "recomendado": {"destreza": 42, "inteligencia": 38},
-            },
-        ),
-    },
-    {
-        "id": "obra",
-        "nome": "Obra",
-        "oficios": (
-            {
-                "id": "servente",
-                "nome": "Servente",
-                "gasto": 0.8,
-                "recomendado": {"forca": 14, "constituicao": 14},
-            },
-            {
-                "id": "pedreiro",
-                "nome": "Pedreiro",
-                "gasto": 1.0,
-                "recomendado": {"forca": 36, "constituicao": 32},
-            },
-            {
-                "id": "canteiro",
-                "nome": "Canteiro",
-                "gasto": 0.55,
-                "recomendado": {"destreza": 46, "forca": 46},
-            },
-            {
-                "id": "telhador",
-                "nome": "Telhador",
-                "gasto": 0.65,
-                "recomendado": {"destreza": 44, "constituicao": 38},
-            },
-        ),
-    },
-    {
-        "id": "cais",
-        "nome": "Cais",
-        "oficios": (
-            {
-                "id": "estivador",
-                "nome": "Estivador",
-                "gasto": 0.85,
-                "recomendado": {"forca": 16, "constituicao": 14},
-            },
-            {
-                "id": "pescador",
-                "nome": "Pescador",
-                "gasto": 0.5,
-                "recomendado": {"destreza": 42},
-            },
-            {
-                "id": "redeiro",
-                "nome": "Redeiro",
-                "gasto": 0.28,
-                "recomendado": {"destreza": 36, "inteligencia": 34},
-            },
-            {
-                "id": "barqueiro",
-                "nome": "Barqueiro",
-                "gasto": 0.6,
-                "recomendado": {"forca": 46, "destreza": 48},
-            },
+            {"id": "ferreiro", "nome": "Ferreiro", "bonus": "itens de ferro", "gasto": 0.8, "recomendado": {"forca": 100, "inteligencia": 50, "constituicao": 50}},
+            {"id": "armeiro", "nome": "Armeiro", "bonus": "armas e armaduras", "gasto": 1.0, "recomendado": {"forca": 150, "inteligencia": 80, "constituicao": 60}},
+            {"id": "alfaiate", "nome": "Alfaiate", "bonus": "roupa", "gasto": 0.2, "recomendado": {"destreza": 50, "inteligencia": 80}},
+            {"id": "oleiro", "nome": "Oleiro", "bonus": "itens de barro", "gasto": 0.2, "recomendado": {"destreza": 80, "inteligencia": 80}},
+            {"id": "carpinteiro", "nome": "Carpinteiro", "bonus": "itens de madeira", "gasto": 0.5, "recomendado": {"forca": 100, "destreza": 100, "inteligencia": 100}},
         ),
     },
     {
         "id": "quartel",
         "nome": "Quartel",
         "oficios": (
-            {
-                "id": "sentinela",
-                "nome": "Sentinela",
-                "gasto": 0.35,
-                "recomendado": {"constituicao": 16, "forca": 12},
-            },
-            {
-                "id": "guarda",
-                "nome": "Guarda",
-                "gasto": 0.85,
-                "recomendado": {"forca": 36, "destreza": 36, "constituicao": 34},
-            },
-            {
-                "id": "batedor",
-                "nome": "Batedor",
-                "gasto": 0.5,
-                "recomendado": {"destreza": 44, "inteligencia": 32},
-            },
-            {
-                "id": "mercenario",
-                "nome": "Mercenário",
-                "gasto": 1.2,
-                "recomendado": {"forca": 50, "destreza": 48, "constituicao": 44},
-            },
+            {"id": "guarda", "nome": "Guarda", "bonus": "armas", "gasto": 0.6, "recomendado": {"forca": 100, "destreza": 100, "constituicao": 100}},
+            {"id": "mercenario", "nome": "Mercenário", "bonus": "armas", "gasto": 0.6, "recomendado": {"forca": 100, "destreza": 100, "inteligencia": 50, "constituicao": 100}},
+            {"id": "batedor", "nome": "Batedor", "bonus": "espionagem", "gasto": 0.6, "recomendado": {"destreza": 200, "inteligencia": 200}},
+            {"id": "lanceiro", "nome": "Lanceiro", "bonus": "armas longas", "gasto": 0.6, "recomendado": {"forca": 150, "destreza": 150, "constituicao": 150}},
+            {"id": "arqueiro", "nome": "Arqueiro", "bonus": "arco", "gasto": 0.4, "recomendado": {"forca": 200, "destreza": 200, "inteligencia": 100}},
+            {"id": "espadachim", "nome": "Espadachim", "bonus": "espadas", "gasto": 0.6, "recomendado": {"forca": 200, "destreza": 150, "constituicao": 200}},
+            {"id": "cavaleiro", "nome": "Cavaleiro", "bonus": "cavalo", "gasto": 0.5, "recomendado": {"forca": 200, "destreza": 150, "inteligencia": 100, "constituicao": 150}},
         ),
     },
     {
-        "id": "exercito",
-        "nome": "Exército",
+        "id": "hospital",
+        "nome": "Hospital",
         "oficios": (
-            {
-                "id": "aguadeiro",
-                "nome": "Aguadeiro",
-                "gasto": 0.25,
-                "recomendado": {"constituicao": 16, "forca": 12},
-            },
-            {
-                "id": "lanceiro",
-                "nome": "Lanceiro",
-                "gasto": 0.95,
-                "recomendado": {"forca": 36, "constituicao": 32},
-            },
-            {
-                "id": "arqueiro",
-                "nome": "Arqueiro",
-                "gasto": 0.45,
-                "recomendado": {"destreza": 42},
-            },
-            {
-                "id": "cartografo",
-                "nome": "Cartógrafo",
-                "gasto": 0.18,
-                "recomendado": {"inteligencia": 46},
-            },
-        ),
-    },
-    {
-        "id": "enfermaria",
-        "nome": "Enfermaria",
-        "oficios": (
-            {
-                "id": "enfermeiro",
-                "nome": "Enfermeiro",
-                "gasto": 0.3,
-                "recomendado": {"constituicao": 16},
-            },
-            {
-                "id": "herborista",
-                "nome": "Herborista",
-                "gasto": 0.4,
-                "recomendado": {"inteligencia": 32, "destreza": 28},
-            },
-            {
-                "id": "boticario",
-                "nome": "Boticário",
-                "gasto": 0.22,
-                "recomendado": {"inteligencia": 42},
-            },
-            {
-                "id": "cirurgiao",
-                "nome": "Cirurgião",
-                "gasto": 0.45,
-                "recomendado": {"inteligencia": 50, "destreza": 44},
-            },
-        ),
-    },
-    {
-        "id": "escola",
-        "nome": "Escola",
-        "oficios": (
-            {
-                "id": "bedel",
-                "nome": "Bedel",
-                "gasto": 0.4,
-                "recomendado": {"constituicao": 16, "destreza": 14},
-            },
-            {
-                "id": "repetidor",
-                "nome": "Repetidor",
-                "gasto": 0.55,
-                "recomendado": {"inteligencia": 32},
-            },
-            {
-                "id": "copista",
-                "nome": "Copista",
-                "gasto": 0.28,
-                "recomendado": {"inteligencia": 36, "destreza": 36},
-            },
-            {
-                "id": "lente",
-                "nome": "Lente",
-                "gasto": 0.15,
-                "recomendado": {"inteligencia": 48},
-            },
+            {"id": "herborista", "nome": "Herborista", "bonus": "ervas", "gasto": 0.2, "recomendado": {"destreza": 50, "inteligencia": 100}},
+            {"id": "enfermeiro", "nome": "Enfermeiro", "bonus": "regeneração", "gasto": 0.1, "recomendado": {"inteligencia": 200}},
+            {"id": "boticario", "nome": "Boticário", "bonus": "remédios", "gasto": 0.1, "recomendado": {"inteligencia": 300}},
+            {"id": "medico", "nome": "Médico", "bonus": "regeneração", "gasto": 0.2, "recomendado": {"inteligencia": 500}},
         ),
     },
 )
@@ -730,6 +391,14 @@ def texto_numero(valor):
 
 def texto_ritmo(valor):
     return texto_numero(valor)
+
+
+def texto_hora(valor):
+    """Por hora chega uma casa decimal. 30 fica 30, 65.199 fica 65.2."""
+    valor = round(float(valor), 1)
+    if abs(valor - round(valor)) < 0.05:
+        return str(int(round(valor)))
+    return f"{valor:.1f}"
 
 
 def simbolo_de(chave):
@@ -1369,6 +1038,7 @@ def estado_publico(heroi):
                     {
                         "id": oficio["id"],
                         "nome": oficio["nome"],
+                        "bonus": oficio["bonus"],
                         "gasto": oficio["gasto"],
                         "recomendado": [
                             simbolo_stat(chave, oficio["recomendado"][chave])
@@ -1599,6 +1269,8 @@ def carregar(conn):
         profissao = PROFISSOES_POR_ID.get(heroi["ocupado_alvo"])
         if profissao:
             heroi["stamina_taxa"] = -profissao["gasto"]
+        else:
+            fechar_profissao(heroi, agora, "Acabou o")
     sincronizar_pv(heroi, agora)
     sincronizar_stamina(heroi, agora)
     esgotou = heroi.pop("_esgotou_em", None)
@@ -1907,6 +1579,21 @@ def api_lutar():
         if oponente is None or oponente["nome"].lower() == heroi["nome"].lower():
             return responder(heroi, "Escolhe um adversário.", 400)
         iniciar_luta(heroi, oponente)
+        gravar(conn, heroi)
+        return responder(heroi)
+
+    return com_heroi(fazer)
+
+
+@app.post("/api/sair-luta")
+def sair_luta():
+    def fazer(conn, heroi):
+        if heroi is None:
+            return responder(None, "Ainda não há herói.", 400)
+        luta = heroi.get("luta")
+        if not luta:
+            return responder(heroi, "Não estás numa luta.", 400)
+        fechar_luta(heroi, [], [f"Saíste da luta contra {luta['nome']}."])
         gravar(conn, heroi)
         return responder(heroi)
 

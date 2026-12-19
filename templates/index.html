@@ -432,6 +432,8 @@
       color: #b3a48e;
     }
     .vazio { margin: 0; color: #8d8070; }
+    .atividade { margin: 0.35rem 0 0; }
+    .cartao > .treino-linha .atividade { margin: 0; }
     @media (max-width: 720px) {
       .moldura.com-menu {
         grid-template-columns: 1fr;
@@ -471,7 +473,7 @@
         ultimoPedido: 0,
         agora: Date.now() / 1000,
         desvio: 0,
-        ecra: "treinos",
+        ecra: "visao",
         sitio: "",
         popup: "",
         troca: null,
@@ -634,6 +636,15 @@
           const ativo = (lugar.oficios || []).find((oficio) => oficio.id === h.ocupado_alvo);
           return ativo ? ativo.nome : "";
         },
+        textoAtividade() {
+          const h = this.heroi;
+          if (!h) return "";
+          if (h.luta) return "Estás a lutar contra " + h.luta.nome + ".";
+          if (h.ocupado_tipo === "treino") return "Estás a treinar " + this.nomeTreino(h.ocupado_alvo) + ".";
+          if (h.ocupado_tipo === "profissao") return "Estás a trabalhar como " + this.nomeOficioAtivo() + ".";
+          if (h.ocupado_tipo === "descanso") return "Estás a descansar.";
+          return "Não estás a fazer nada.";
+        },
         textoDescanso() {
           if (this.heroi && this.heroi.ocupado_tipo === "descanso") {
             return "A descansar " + this.textoTempo(this.falta());
@@ -737,6 +748,7 @@
 <body>
   <div class="moldura" x-data="jogo()" x-init="init()" x-cloak :class="heroi ? 'com-menu' : ''">
     <nav class="menu" x-show="heroi" aria-label="Secções">
+      <button type="button" :class="ecra === 'visao' ? 'ativo' : ''" @click="ecra = 'visao'">Visão geral</button>
       <button type="button" :class="ecra === 'treinos' ? 'ativo' : ''" @click="ecra = 'treinos'">Treinos</button>
       <button type="button" :class="ecra === 'lutas' ? 'ativo' : ''" @click="ecra = 'lutas'">Lutas</button>
       <button type="button" :class="ecra === 'profissoes' ? 'ativo' : ''" @click="popup = ''; sitio = ''; ecra = 'profissoes'">Profissões</button>
@@ -784,6 +796,26 @@
 
           <p class="aviso" x-show="pvAtual() <= 0 && !heroi.ocupado_tipo">Estás inconsciente. O HP regenera sozinho.</p>
 
+          <div x-show="ecra === 'visao'">
+          <section class="cartao">
+            <h2 class="sec-titulo">Visão geral</h2>
+            <div class="treino-linha">
+              <p class="atividade" x-text="textoAtividade()"></p>
+              <button type="button" x-show="heroi.ocupado_tipo === 'treino'" @click="cancelar()">Cancelar</button>
+              <button type="button" x-show="heroi.ocupado_tipo === 'profissao'" @click="pararOficio()">Cancelar</button>
+            </div>
+          </section>
+          <section class="cartao">
+            <h2 class="sec-titulo">Registo</h2>
+            <p class="vazio" x-show="!heroi.notas.length">Ainda não há nada.</p>
+            <ul class="notas" x-show="heroi.notas.length">
+              <template x-for="(nota, i) in heroi.notas" :key="i">
+                <li x-text="nota"></li>
+              </template>
+            </ul>
+          </section>
+          </div>
+
           <div x-show="ecra === 'treinos'">
           <section class="cartao">
             <h2 class="sec-titulo">Treinos</h2>
@@ -802,16 +834,6 @@
                 </div>
               </div>
             </template>
-          </section>
-
-          <section class="cartao">
-            <h2 class="sec-titulo">Registo</h2>
-            <p class="vazio" x-show="!heroi.notas.length">Ainda não há nada.</p>
-            <ul class="notas" x-show="heroi.notas.length">
-              <template x-for="(nota, i) in heroi.notas" :key="i">
-                <li x-text="nota"></li>
-              </template>
-            </ul>
           </section>
           </div>
 
@@ -926,15 +948,6 @@
             </div>
           </div>
           </template>
-          <section class="cartao">
-            <h2 class="sec-titulo">Registo</h2>
-            <p class="vazio" x-show="!heroi.notas.length">Ainda não há nada.</p>
-            <ul class="notas" x-show="heroi.notas.length">
-              <template x-for="(nota, i) in heroi.notas" :key="i">
-                <li x-text="nota"></li>
-              </template>
-            </ul>
-          </section>
           </div>
 
           <section class="cartao" x-show="ecra === 'itens'">

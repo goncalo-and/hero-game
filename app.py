@@ -534,6 +534,8 @@ HP_POR_SEGUNDO = 0.1
 # Para começar, cada stat tem de chegar a 25% do recomendado.
 GANHO_STAT_OFICIO = 0.3
 GANHO_OURO_OFICIO = 2.0
+# A 100%, cada segundo de trabalho dá 1 XP nesse ofício. A eficiência também corta a XP.
+XP_OFICIO_POR_SEGUNDO = 1.0
 SITIOS = (
     {
         "id": "taberna",
@@ -753,6 +755,11 @@ def ritmo_oficio(heroi, profissao):
             "valor": texto_ritmo(float(recomendado) * GANHO_STAT_OFICIO * ritmo / 3600.0),
         })
     partes.append({
+        "sinal": "+",
+        "simbolo": "XP",
+        "valor": texto_ritmo(XP_OFICIO_POR_SEGUNDO * ritmo),
+    })
+    partes.append({
         "sinal": "-",
         "simbolo": "⚡",
         "valor": texto_ritmo(profissao["gasto"]),
@@ -814,15 +821,28 @@ def texto_duracao(segundos):
     return f"{resto}s"
 
 
+def xp_do_oficio(heroi, oficio_id):
+    return float((heroi.get("oficios_xp") or {}).get(oficio_id) or 0)
+
+
+def somar_xp_oficio(heroi, oficio_id, ganho):
+    mapa = dict(heroi.get("oficios_xp") or {})
+    mapa[oficio_id] = round(float(mapa.get(oficio_id) or 0) + float(ganho), 3)
+    heroi["oficios_xp"] = mapa
+
+
 def fechar_profissao(heroi, fim, verbo):
     profissao = PROFISSOES_POR_ID.get(heroi["ocupado_alvo"])
     nome = profissao["nome"] if profissao else "ofício"
     inicio = float(heroi.get("ocupado_ate") or fim)
     segundos = max(0.0, float(fim) - inicio)
     parciais = {}
+    ganho_xp = 0.0
     if profissao:
         parciais = ganhos_da_profissao(heroi, profissao, fim)
         aplicar_ganhos(heroi, parciais)
+        ganho_xp = XP_OFICIO_POR_SEGUNDO * eficiencia(heroi, profissao) * segundos
+        somar_xp_oficio(heroi, profissao["id"], ganho_xp)
     heroi["ocupado_tipo"] = ""
     heroi["ocupado_alvo"] = ""
     heroi["ocupado_ate"] = 0
@@ -832,6 +852,8 @@ def fechar_profissao(heroi, fim, verbo):
     descricao = descrever_ganhos(parciais)
     if descricao:
         nota = f"{nota} {descricao}."
+    if texto_numero(ganho_xp) != "0":
+        nota = f"{nota} +{texto_numero(ganho_xp)} XP."
     heroi["notas"].append(com_stamina_gasta(nota, heroi))
     heroi["notas"] = heroi["notas"][-20:]
 
@@ -1447,6 +1469,7 @@ def estado_publico(heroi):
                         ],
                         "eficiencia": int(round(100 * eficiencia(heroi, oficio))),
                         "ritmo": ritmo_oficio(heroi, oficio),
+                        "xp": xp_do_oficio(heroi, oficio["id"]),
                         "porque": porque_nao_chega(heroi, oficio),
                     }
                     for oficio in sitio["oficios"]
@@ -1617,6 +1640,8 @@ def init_db():
         conn.execute("ALTER TABLE heroi ADD COLUMN inconsciente_ate REAL NOT NULL DEFAULT 0")
     if "stamina_inicio" not in colunas:
         conn.execute("ALTER TABLE heroi ADD COLUMN stamina_inicio REAL")
+    if "oficios_xp" not in colunas:
+        conn.execute("ALTER TABLE heroi ADD COLUMN oficios_xp TEXT NOT NULL DEFAULT '{}'")
     conn.commit()
     conn.close()
 
@@ -1640,6 +1665,8 @@ def ler_heroi(conn):
     heroi["inconsciente_ate"] = float(heroi.get("inconsciente_ate") or 0)
     if heroi.get("stamina_inicio") is not None:
         heroi["stamina_inicio"] = float(heroi["stamina_inicio"])
+    bruto_xp = heroi.get("oficios_xp") or "{}"
+    heroi["oficios_xp"] = json.loads(bruto_xp) if isinstance(bruto_xp, str) else dict(bruto_xp)
     return heroi
 
 
@@ -1651,7 +1678,8 @@ def gravar(conn, heroi):
             pv = ?, ouro = ?, ocupado_ate = ?, ocupado_total = ?, ocupado_tipo = ?,
             ocupado_alvo = ?, combate = ?, notas = ?, stamina = ?, stamina_em = ?,
             stamina_max = ?, stamina_taxa = ?, itens = ?, armadura = ?, ouro_frac = ?, pv_em = ?,
-            equipados = ?, luta = ?, modelo = ?, inconsciente_ate = ?, stamina_inicio = ?
+            equipados = ?, luta = ?, modelo = ?, inconsciente_ate = ?, stamina_inicio = ?,
+            oficios_xp = ?
         WHERE id = 1
         """,
         (
@@ -1672,6 +1700,7 @@ def gravar(conn, heroi):
             int(heroi.get("modelo") or 2),
             float(heroi.get("inconsciente_ate") or 0),
             heroi.get("stamina_inicio"),
+            json.dumps(heroi.get("oficios_xp") or {}, ensure_ascii=False),
         ),
     )
 

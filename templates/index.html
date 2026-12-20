@@ -233,7 +233,9 @@
     .tabela-oficios .eficiencia-baixa,
     .tabela-oficios tr.ativo td.eficiencia-baixa { color: #e4584c; }
     .tabela-oficios .eficiencia-media,
-    .tabela-oficios tr.ativo td.eficiencia-media { color: #f0c14a; }
+    .tabela-oficios tr.ativo td.eficiencia-media,
+    .tabela-oficios td.ouro-parcial,
+    .tabela-oficios tr.ativo td.ouro-parcial { color: #f0c14a; }
     .tabela-oficios .porque {
       margin-top: 0.2rem;
       color: #f0a090;
@@ -354,6 +356,10 @@
     .popup .bonus {
       margin: 0.7rem 0 0;
       color: #cbbba4;
+    }
+    .popup .xp {
+      margin: 0.35rem 0 0;
+      color: #f6e7c8;
     }
     .simbolos {
       display: flex;
@@ -1218,13 +1224,14 @@
                 <thead>
                   <tr>
                     <th class="nome">Ofício</th>
+                    <th>XP</th>
                     <th>💪</th>
                     <th>🏃</th>
                     <th>🧠</th>
                     <th>❤️</th>
+                    <th>⚡/s</th>
                     <th>Eficiência</th>
                     <th>💰/s</th>
-                    <th>⚡/s</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1234,13 +1241,14 @@
                         <span x-text="profissao.nome"></span>
                         <span class="a-trabalhar" x-show="emOficio(profissao.id)">a trabalhar</span>
                       </td>
+                      <td x-text="textoNumero(profissao.xp)"></td>
                       <td x-text="recomendadoDe(profissao, 'forca')"></td>
                       <td x-text="recomendadoDe(profissao, 'destreza')"></td>
                       <td x-text="recomendadoDe(profissao, 'inteligencia')"></td>
                       <td x-text="recomendadoDe(profissao, 'constituicao')"></td>
-                      <td :class="profissao.eficiencia < 50 ? 'eficiencia-baixa' : (profissao.eficiencia < 100 ? 'eficiencia-media' : '')" x-text="profissao.eficiencia + '%'"></td>
-                      <td x-text="ritmoDe(profissao, '💰')"></td>
                       <td class="perda" x-text="'-' + profissao.gasto"></td>
+                      <td :class="profissao.eficiencia < 50 ? 'eficiencia-baixa' : (profissao.eficiencia < 100 ? 'eficiencia-media' : '')" x-text="profissao.eficiencia + '%'"></td>
+                      <td :class="profissao.eficiencia !== 100 && 'ouro-parcial'" x-text="ritmoDe(profissao, '💰')"></td>
                     </tr>
                   </template>
                 </tbody>
@@ -1255,6 +1263,7 @@
                 <button type="button" @click="popup = ''">Fechar</button>
               </div>
               <p class="bonus" x-text="oficioAberto().bonus"></p>
+              <p class="xp" x-text="'XP ' + textoNumero(oficioAberto().xp)"></p>
               <p class="ritmo">
                 <span>por segundo:</span>
                 <template x-for="(item, i) in ganhosDoOficio(oficioAberto())" :key="i">

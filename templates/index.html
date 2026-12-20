@@ -515,6 +515,7 @@
     .tabela-mercado td.stat,
     .tabela-mercado th.tens,
     .tabela-mercado td.tens { text-align: right; white-space: nowrap; width: 1%; font-variant-numeric: tabular-nums; }
+    .tabela-mercado td.stat.negativo { color: #e4584c; }
     .tabela-mercado td.acao button { min-width: 3.4rem; }
     .tabela-mercado button.vender { color: #e4584c; border-color: #8a3a34; }
     .tabela-mercado button.vender:hover:not(:disabled) { background: #3a2420; }
@@ -530,6 +531,7 @@
       font-size: 0.72rem;
     }
     .tabela-mercado { margin-top: 0.55rem; }
+    .itens-consumiveis { margin-top: 0.7rem; }
     .abas {
       display: flex;
       flex-wrap: wrap;
@@ -603,6 +605,11 @@
           { id: "maos", nome: "Luvas" },
           { id: "arma", nome: "Arma 1" },
           { id: "escudo", nome: "Arma 2" },
+        ],
+        abaItens: "equipamento",
+        abasItens: [
+          { id: "equipamento", nome: "Equipamento" },
+          { id: "consumivel", nome: "Consumíveis" },
         ],
         zonasBoneco: [
           { id: "cabeca", nome: "Cabeça" },
@@ -723,8 +730,6 @@
           if (ouro < item.preco) {
             return "Não tens ouro que chegue. Tens " + this.textoNumero(ouro) + " 💰 e custa " + item.preco + " 💰.";
           }
-          if (item.tipo === "cura" && this.pvAtual() >= h.pv_max) return "Já tens o ❤️ cheio.";
-          if (item.tipo === "stamina" && this.staminaAtual() >= h.stamina_max - 0.05) return "Já tens a ⚡ cheia.";
           return "";
         },
         async comprar(item) {
@@ -740,6 +745,26 @@
           }
         },
         vender(id) { return this.accao("/api/vender", { item: id }); },
+        motivoUso(item) {
+          const h = this.heroi;
+          if (!h || !item) return "";
+          if (item.tipo === "cura" && this.pvAtual() >= h.pv_max) return "Já tens o ❤️ cheio.";
+          if (item.tipo === "stamina" && this.staminaAtual() >= h.stamina_max - 0.05) return "Já tens a ⚡ cheia.";
+          return "";
+        },
+        async usar(item) {
+          if (!item) return;
+          const porque = this.motivoUso(item);
+          if (porque) {
+            this.recusa = { nome: item.nome, porque };
+            return;
+          }
+          await this.accao("/api/usar", { item: item.id });
+          if (this.erro) {
+            this.recusa = { nome: item.nome, porque: this.erro };
+            this.erro = "";
+          }
+        },
         equipar(item) {
           if (!item) return;
           return this.accao("/api/equipar", { item: item.id, copia: item.copia || 0, guardar: !!item.equipado });
@@ -788,7 +813,7 @@
         podeOficio() {
           const h = this.heroi;
           if (!h || this.staminaAtual() <= 0 || this.inconsciente()) return false;
-          return !h.ocupado_tipo || h.ocupado_tipo === "treino";
+          return !h.ocupado_tipo || h.ocupado_tipo === "treino" || h.ocupado_tipo === "profissao";
         },
         lugarAtual() {
           const h = this.heroi;
@@ -827,6 +852,9 @@
         itensDaZona(zona) {
           return ((this.heroi && this.heroi.inventario) || []).filter((item) => item.zona === zona);
         },
+        consumiveis() {
+          return ((this.heroi && this.heroi.inventario) || []).filter((item) => item.consumivel);
+        },
         linhasItens() {
           const linhas = [];
           for (const zona of this.zonas) {
@@ -843,25 +871,45 @@
           return linhas;
         },
         colunasStatMercado() {
+          if (this.abaMercado === "consumivel") return [{ id: "pv", simbolo: "❤️" }, { id: "stamina", simbolo: "⚡" }];
           if (this.abaMercado === "arma") return [{ id: "forca", simbolo: "💪" }, { id: "destreza", simbolo: "🏃" }];
           if (this.abaMercado === "escudo" || this.abaMercado === "armadura") return [{ id: "destreza", simbolo: "🏃" }, { id: "armadura", simbolo: "🛡️" }];
           return [];
         },
         textoStatMercado(item, chave) {
-          const ganhos = (item && item.ganhos) || {};
+          if (!item) return "—";
+          if (item.tipo !== "unico") {
+            if (chave === "pv") return item.tipo === "cura" ? "Enche" : "—";
+            if (chave === "stamina") {
+              if (item.tipo !== "stamina") return "—";
+              if ((item.efeito || "").indexOf("Enche") === 0) return "Enche";
+              const ganho = String(item.efeito || "").match(/\+(\d+)/);
+              return ganho ? ("+" + ganho[1]) : "—";
+            }
+            return "—";
+          }
+          const ganhos = item.ganhos || {};
           if (!Object.prototype.hasOwnProperty.call(ganhos, chave)) return "—";
           const valor = Number(ganhos[chave]) || 0;
           return (valor > 0 ? "+" : "") + valor;
         },
+        statMercadoNegativo(item, chave) {
+          const ganhos = (item && item.ganhos) || {};
+          return Object.prototype.hasOwnProperty.call(ganhos, chave) && Number(ganhos[chave]) < 0;
+        },
         descricaoMercado(item) {
-          if (!item) return "";
-          if (item.tipo !== "unico") return item.efeito || "";
+          if (!item || item.tipo !== "unico") return "";
           return (item.efeito || "").includes("duas mãos") ? "duas mãos" : "";
         },
         textoTens(item) {
-          if (!item || item.tipo !== "unico") return "—";
+          if (!item) return "—";
           const quantidade = Number(item.quantidade) || 0;
           return quantidade ? String(quantidade) : "—";
+        },
+        nomeItem(item) {
+          if (!item) return "";
+          const quantidade = Number(item.quantidade) || 0;
+          return quantidade > 1 ? item.nome + " " + quantidade : item.nome;
         },
         linhasMercado() {
           const mercado = (this.heroi && this.heroi.mercado) || [];
@@ -962,7 +1010,17 @@
         },
         pedirTroca(para) {
           const de = this.atividade();
-          if (!de || de === para.tipo) return false;
+          if (!de) return false;
+          if (de === para.tipo) {
+            if (de !== "profissao" || this.heroi.ocupado_alvo === para.id) return false;
+            this.troca = {
+              de,
+              para,
+              pergunta: "Estás a trabalhar como " + this.nomeOficioAtivo() + ". Queres mudar para " + para.nome + "?",
+              botao: "Mudar",
+            };
+            return true;
+          }
           const origem = de === "profissao"
             ? "Estás a trabalhar como " + this.nomeOficioAtivo()
             : de === "treino"
@@ -1213,7 +1271,12 @@
 
           <section class="cartao" x-show="ecra === 'itens'">
             <h2 class="sec-titulo">Itens</h2>
-            <div class="equipar">
+            <div class="abas" role="tablist" aria-label="Tipos de itens">
+              <template x-for="aba in abasItens" :key="aba.id">
+                <button type="button" role="tab" :class="abaItens === aba.id ? 'ativo' : ''" :aria-selected="abaItens === aba.id" @click="abaItens = aba.id" x-text="aba.nome"></button>
+              </template>
+            </div>
+            <div class="equipar" x-show="abaItens === 'equipamento'">
               <div class="boneco">
                 <svg viewBox="0 0 80 220" aria-hidden="true">
                   <circle cx="40" cy="20" r="14" fill="#3a3228"></circle>
@@ -1231,8 +1294,7 @@
                 </template>
               </div>
               <div>
-                <p class="vazio" x-show="!heroi.inventario.length">Ainda não tens itens.</p>
-                <table class="tabela-itens" x-show="heroi.inventario.length">
+                <table class="tabela-itens">
                   <thead>
                     <tr>
                       <th>Zona</th>
@@ -1246,7 +1308,7 @@
                         <td class="zona-item" x-text="linha.zona"></td>
                         <td>
                           <span x-show="linha.vazio" class="vazio">Nada nesta zona.</span>
-                          <span x-show="!linha.vazio" x-text="linha.item ? linha.item.nome : ''"></span>
+                          <span x-show="!linha.vazio" x-text="nomeItem(linha.item)"></span>
                           <div class="efeito" x-show="!linha.vazio" x-text="linha.item ? linha.item.efeito : ''"></div>
                         </td>
                         <td class="acao">
@@ -1257,6 +1319,30 @@
                   </tbody>
                 </table>
               </div>
+            </div>
+            <div class="itens-consumiveis" x-show="abaItens === 'consumivel'">
+              <p class="vazio" x-show="!consumiveis().length">Ainda não tens consumíveis.</p>
+              <table class="tabela-itens" x-show="consumiveis().length">
+                <thead>
+                  <tr>
+                    <th>Item</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <template x-for="item in consumiveis()" :key="item.chave || item.id">
+                    <tr>
+                      <td>
+                        <span x-text="nomeItem(item)"></span>
+                        <div class="efeito" x-text="item.efeito"></div>
+                      </td>
+                      <td class="acao">
+                        <button type="button" @click="usar(item)">Tomar</button>
+                      </td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
             </div>
           </section>
 
@@ -1291,7 +1377,7 @@
                       <div class="efeito" x-show="descricaoMercado(linha.item)" x-text="descricaoMercado(linha.item)"></div>
                     </td>
                     <template x-for="stat in colunasStatMercado()" :key="stat.id">
-                      <td class="stat" x-text="textoStatMercado(linha.item, stat.id)"></td>
+                      <td class="stat" :class="statMercadoNegativo(linha.item, stat.id) && 'negativo'" x-text="textoStatMercado(linha.item, stat.id)"></td>
                     </template>
                     <td class="acao">
                       <button type="button" @click="comprar(linha.item)" x-text="linha.item.preco + ' 💰'"></button>

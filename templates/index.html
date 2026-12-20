@@ -454,14 +454,14 @@
     .boneco svg {
       position: absolute;
       left: 50%;
-      top: 1.6rem;
+      top: 1.5rem;
       width: 5.4rem;
-      height: 16.5rem;
+      height: 18.8rem;
       transform: translateX(-50%);
     }
     .zona {
       position: absolute;
-      width: 4.6rem;
+      width: 5.6rem;
       font-size: 0.68rem;
       line-height: 1.15;
       text-align: center;
@@ -472,11 +472,11 @@
       font-size: 0.62rem;
     }
     .zona.cabeca { top: 0; left: 50%; transform: translateX(-50%); }
-    .zona.corpo { top: 5.2rem; left: 0; text-align: right; }
-    .zona.arma { top: 6.4rem; right: 0; text-align: left; }
-    .zona.escudo { top: 8.8rem; left: 0; text-align: right; }
-    .zona.maos { top: 8.8rem; right: 0; text-align: left; }
-    .zona.calcas { top: 13.4rem; left: 0; text-align: right; }
+    .zona.corpo { top: 5.8rem; left: 0; text-align: right; }
+    .zona.arma { top: 11.6rem; right: 0; text-align: left; }
+    .zona.escudo { top: 11.6rem; left: 0; text-align: right; }
+    .zona.maos { top: 9.2rem; right: 0; text-align: left; }
+    .zona.calcas { top: 15.4rem; left: 0; text-align: right; }
     .zona.pes { bottom: 0; left: 50%; transform: translateX(-50%); }
     .tabela-itens,
     .tabela-mercado {
@@ -507,9 +507,18 @@
       white-space: nowrap;
       width: 4.6rem;
     }
+    .tabela-itens td.zona-item { width: 7.4rem; }
     .tabela-mercado td.tipo-item { width: 6.4rem; }
     .tabela-itens td.acao,
-    .tabela-mercado td.acao { text-align: right; width: 1%; }
+    .tabela-mercado td.acao { text-align: right; width: 1%; white-space: nowrap; }
+    .tabela-mercado th.stat,
+    .tabela-mercado td.stat,
+    .tabela-mercado th.tens,
+    .tabela-mercado td.tens { text-align: right; white-space: nowrap; width: 1%; font-variant-numeric: tabular-nums; }
+    .tabela-mercado td.acao button { min-width: 3.4rem; }
+    .tabela-mercado button.vender { color: #e4584c; border-color: #8a3a34; }
+    .tabela-mercado button.vender:hover:not(:disabled) { background: #3a2420; }
+    .mercado-tabela { overflow-x: auto; }
     .tabela-itens button,
     .tabela-mercado button {
       padding: 0.18rem 0.45rem;
@@ -520,7 +529,22 @@
       color: #a89880;
       font-size: 0.72rem;
     }
-    .tabela-mercado { margin-top: 0.7rem; }
+    .tabela-mercado { margin-top: 0.55rem; }
+    .abas {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+      margin-top: 0.7rem;
+    }
+    .abas button {
+      padding: 0.28rem 0.55rem;
+      font-size: 0.78rem;
+    }
+    .abas button.ativo {
+      background: #342c22;
+      border-color: #e6b15a;
+      color: #f6e7c8;
+    }
     @media (max-width: 720px) {
       .equipar { grid-template-columns: 1fr; }
     }
@@ -552,6 +576,10 @@
       }
       .menu button { width: auto; flex: 1 1 auto; }
       .mod.hp { font-size: 0.95rem; }
+      .tabela-mercado td.tipo-item { width: 3.4rem; }
+      .tabela-mercado th,
+      .tabela-mercado td { padding: 0.28rem 0.18rem; }
+      .tabela-mercado td.acao button { min-width: 0; padding: 0.18rem 0.32rem; }
     }
   </style>
   <script>
@@ -573,8 +601,8 @@
           { id: "calcas", nome: "Calças" },
           { id: "pes", nome: "Botas" },
           { id: "maos", nome: "Luvas" },
-          { id: "arma", nome: "Arma" },
-          { id: "escudo", nome: "Escudo" },
+          { id: "arma", nome: "Arma 1" },
+          { id: "escudo", nome: "Arma 2" },
         ],
         zonasBoneco: [
           { id: "cabeca", nome: "Cabeça" },
@@ -582,13 +610,17 @@
           { id: "calcas", nome: "Calças" },
           { id: "pes", nome: "Botas" },
           { id: "maos", nome: "Luvas" },
-          { id: "arma", nome: "Arma" },
-          { id: "escudo", nome: "Escudo" },
+          { id: "arma", nome: "Arma 1" },
+          { id: "escudo", nome: "Arma 2" },
+        ],
+        abaMercado: "consumivel",
+        abasMercado: [
+          { id: "consumivel", nome: "Consumíveis", grupos: ["consumivel"] },
+          { id: "arma", nome: "Armas", grupos: ["arma"] },
+          { id: "escudo", nome: "Escudos", grupos: ["escudo"] },
+          { id: "armadura", nome: "Armadura", grupos: ["cabeca", "corpo", "tudo", "calcas", "pes", "maos"] },
         ],
         tiposMercado: [
-          { id: "consumivel", nome: "Consumíveis" },
-          { id: "arma", nome: "Arma" },
-          { id: "escudo", nome: "Escudo" },
           { id: "cabeca", nome: "Cabeça" },
           { id: "corpo", nome: "Tronco" },
           { id: "tudo", nome: "Tudo" },
@@ -606,9 +638,9 @@
           destreza: { nome: "Agilidade", simbolo: "🏃", texto: "Decide se o golpe acerta e se consegues fugir. A hipótese de acerto é a tua agilidade a dividir pela soma das duas. Também conta para alguns ofícios." },
           inteligencia: { nome: "Inteligência", simbolo: "🧠", texto: "Não entra nas lutas. Serve para os ofícios: quanto mais perto do recomendado, maior a eficiência." },
           armadura: { nome: "Armadura", simbolo: "🛡️", texto: "Anula dano até ao próprio valor. O que passar disso tira ❤️. Vem do equipamento." },
-          hp: { nome: "HP", simbolo: "❤️", texto: "É a vida. O máximo é a tua constituição. Regenera sozinho, 1 ponto a cada 10 segundos. A 0 ficas inconsciente." },
+          hp: { nome: "HP", simbolo: "❤️", texto: "É a vida. O máximo é a tua constituição. Regenera sozinho, 1 ponto a cada 10 segundos. Se chegares a 0, ficas inconsciente durante 5 minutos." },
           stamina: { nome: "Stamina", simbolo: "⚡", texto: "Gasta-se a treinar, a trabalhar e em cada turno de luta. Recupera sozinha quando não estás a treinar nem a trabalhar. O máximo sobe com o cardio e com a pliometria." },
-          ouro: { nome: "Ouro", simbolo: "💰", texto: "Serve para comprar no mercado. Ganha-se nos ofícios, nas lutas e a vender itens. O ouro que ainda estás a ganhar no trabalho só conta quando paras." },
+          ouro: { nome: "Ouro", simbolo: "💰", texto: "Serve para comprar no mercado. Ganha-se nos ofícios quando o trabalho acaba, e a vender itens." },
         },
         async init() {
           await this.atualizar();
@@ -686,12 +718,9 @@
         descansar() { return this.accao("/api/descansar"); },
         motivoCompra(item) {
           const h = this.heroi;
-          if (!h || !item || item.teu) return "";
+          if (!h || !item) return "";
           const ouro = Number(h.ouro) || 0;
           if (ouro < item.preco) {
-            if (this.ouroAtual() >= item.preco) {
-              return "O ouro do trabalho ainda não conta. Podes gastar " + this.textoNumero(ouro) + " 💰 e custa " + item.preco + " 💰.";
-            }
             return "Não tens ouro que chegue. Tens " + this.textoNumero(ouro) + " 💰 e custa " + item.preco + " 💰.";
           }
           if (item.tipo === "cura" && this.pvAtual() >= h.pv_max) return "Já tens o ❤️ cheio.";
@@ -711,7 +740,10 @@
           }
         },
         vender(id) { return this.accao("/api/vender", { item: id }); },
-        equipar(id) { return this.accao("/api/equipar", { item: id }); },
+        equipar(item) {
+          if (!item) return;
+          return this.accao("/api/equipar", { item: item.id, copia: item.copia || 0, guardar: !!item.equipado });
+        },
         oficio(id) {
           if (this.pedirTroca({ tipo: "profissao", id, nome: this.nomeOficio(id) })) return;
           return this.accao("/api/profissao", { profissao: id });
@@ -739,13 +771,7 @@
         ouroAtual() {
           const h = this.heroi;
           if (!h) return 0;
-          let ouro = Number(h.ouro) || 0;
-          if (h.ocupado_tipo === "profissao") {
-            if (h.trabalho_desde) {
-              ouro += Math.max(0, this.agora - h.trabalho_desde) * (Number(h.ouro_por_segundo) || 0);
-            }
-          }
-          return ouro;
+          return Number(h.ouro) || 0;
         },
         textoTempo(segundos) {
           const s = Math.max(0, Math.ceil(segundos));
@@ -761,7 +787,7 @@
         },
         podeOficio() {
           const h = this.heroi;
-          if (!h || this.staminaAtual() <= 0) return false;
+          if (!h || this.staminaAtual() <= 0 || this.inconsciente()) return false;
           return !h.ocupado_tipo || h.ocupado_tipo === "treino";
         },
         lugarAtual() {
@@ -811,14 +837,42 @@
               continue;
             }
             itens.forEach((item, i) => {
-              linhas.push({ id: item.id, zona: i === 0 ? zona.nome : "", item, vazio: false, fimZona: i === itens.length - 1 });
+              linhas.push({ id: item.chave || item.id, zona: i === 0 ? zona.nome : "", item, vazio: false, fimZona: i === itens.length - 1 });
             });
           }
           return linhas;
         },
+        colunasStatMercado() {
+          if (this.abaMercado === "arma") return [{ id: "forca", simbolo: "💪" }, { id: "destreza", simbolo: "🏃" }];
+          if (this.abaMercado === "escudo" || this.abaMercado === "armadura") return [{ id: "destreza", simbolo: "🏃" }, { id: "armadura", simbolo: "🛡️" }];
+          return [];
+        },
+        textoStatMercado(item, chave) {
+          const ganhos = (item && item.ganhos) || {};
+          if (!Object.prototype.hasOwnProperty.call(ganhos, chave)) return "—";
+          const valor = Number(ganhos[chave]) || 0;
+          return (valor > 0 ? "+" : "") + valor;
+        },
+        descricaoMercado(item) {
+          if (!item) return "";
+          if (item.tipo !== "unico") return item.efeito || "";
+          return (item.efeito || "").includes("duas mãos") ? "duas mãos" : "";
+        },
+        textoTens(item) {
+          if (!item || item.tipo !== "unico") return "—";
+          const quantidade = Number(item.quantidade) || 0;
+          return quantidade ? String(quantidade) : "—";
+        },
         linhasMercado() {
           const mercado = (this.heroi && this.heroi.mercado) || [];
+          const aba = this.abasMercado.find((item) => item.id === this.abaMercado) || this.abasMercado[0];
           const linhas = [];
+          if (aba.id !== "armadura") {
+            mercado.filter((item) => aba.grupos.includes(item.grupo)).forEach((item) => {
+              linhas.push({ id: item.id, tipo: "", item, fimTipo: true });
+            });
+            return linhas;
+          }
           for (const tipo of this.tiposMercado) {
             const itens = mercado.filter((item) => item.grupo === tipo.id);
             itens.forEach((item, i) => {
@@ -834,7 +888,23 @@
           if (h.ocupado_tipo === "treino") return "Estás a treinar " + this.nomeTreino(h.ocupado_alvo) + ".";
           if (h.ocupado_tipo === "profissao") return "Estás a trabalhar como " + this.nomeOficioAtivo() + ".";
           if (h.ocupado_tipo === "descanso") return "Estás a descansar.";
+          if (this.inconsciente()) return "Estás inconsciente. Faltam " + this.textoEspera(this.faltaInconsciente()) + ".";
           return "Não estás a fazer nada.";
+        },
+        inconsciente() {
+          const h = this.heroi;
+          return !!h && (Number(h.inconsciente_ate) || 0) > this.agora;
+        },
+        faltaInconsciente() {
+          const h = this.heroi;
+          if (!h) return 0;
+          return Math.max(0, (Number(h.inconsciente_ate) || 0) - this.agora);
+        },
+        textoEspera(segundos) {
+          const s = Math.max(0, Math.ceil(segundos));
+          const m = Math.floor(s / 60);
+          const r = s % 60;
+          return m ? (m + "m " + r + "s") : (r + "s");
         },
         textoDescanso() {
           if (this.heroi && this.heroi.ocupado_tipo === "descanso") {
@@ -860,12 +930,12 @@
         },
         podeTreinar(custo) {
           const h = this.heroi;
-          if (!h || this.staminaAtual() <= 0) return false;
+          if (!h || this.staminaAtual() <= 0 || this.inconsciente()) return false;
           return !h.ocupado_tipo || h.ocupado_tipo === "profissao";
         },
         podeEnfrentar() {
           const h = this.heroi;
-          if (!h || h.luta || this.pvAtual() <= 0) return false;
+          if (!h || h.luta || this.pvAtual() <= 0 || this.inconsciente()) return false;
           return !h.ocupado_tipo || h.ocupado_tipo === "treino" || h.ocupado_tipo === "profissao";
         },
         atividade() {
@@ -985,7 +1055,7 @@
             <div class="atributo ouro" role="button" tabindex="0" @click="statAberto = 'ouro'" @keydown.enter.prevent="statAberto = 'ouro'" x-effect="porTexto($el, textoNumero(ouroAtual()) + ' 💰')"></div>
           </div>
 
-          <p class="aviso" x-show="pvAtual() <= 0 && !heroi.ocupado_tipo">Estás inconsciente. O HP regenera sozinho.</p>
+          <p class="aviso" x-show="inconsciente()" x-effect="porTexto($el, 'Estás inconsciente. Faltam ' + textoEspera(faltaInconsciente()) + '. O HP regenera sozinho.')"></p>
 
           <div x-show="ecra === 'visao'">
           <section class="cartao">
@@ -1051,7 +1121,7 @@
                 <div class="treino-linha">
                   <div>
                     <div class="nome-treino" x-text="oponente.nome"></div>
-                    <div class="efeito" x-text="oponente.forca + ' 💪 · ' + oponente.destreza + ' 🏃 · ' + oponente.hp + ' ❤️ · acerto ' + oponente.acerto + '% · +' + oponente.ouro + ' 💰 · +' + oponente.progresso + ' 💪 🏃 ❤️'"></div>
+                    <div class="efeito" x-text="oponente.forca + ' 💪 · ' + oponente.destreza + ' 🏃 · ' + oponente.hp + ' ❤️ · acerto ' + oponente.acerto + '% · +' + oponente.progresso + ' 💪 🏃 ❤️'"></div>
                   </div>
                   <button type="button" @click="lutar(oponente.id)" :disabled="!podeEnfrentar()">Enfrentar</button>
                 </div>
@@ -1134,8 +1204,8 @@
                 </template>
               </p>
               <p class="porque" x-show="oficioAberto().porque" x-text="oficioAberto().porque"></p>
-              <button type="button" class="largo" x-show="oficioAberto().porque === '' && !emOficio(oficioAberto().id)" @click="oficio(oficioAberto().id)" :disabled="!podeOficio()">Trabalhar</button>
-              <button type="button" class="largo" x-show="emOficio(oficioAberto().id)" @click="pararOficio()">Cancelar</button>
+              <button type="button" class="largo" x-show="oficioAberto().porque === '' && !emOficio(oficioAberto().id)" @click="oficio(oficioAberto().id); popup = ''" :disabled="!podeOficio()">Trabalhar</button>
+              <button type="button" class="largo" x-show="emOficio(oficioAberto().id)" @click="pararOficio(); popup = ''">Cancelar</button>
             </div>
           </div>
           </template>
@@ -1146,14 +1216,12 @@
             <div class="equipar">
               <div class="boneco">
                 <svg viewBox="0 0 80 220" aria-hidden="true">
-                  <circle cx="40" cy="22" r="16" fill="#3a3228"></circle>
-                  <rect x="28" y="40" width="24" height="14" rx="6" fill="#3a3228"></rect>
-                  <rect x="22" y="54" width="36" height="62" rx="12" fill="#3a3228"></rect>
-                  <rect x="8" y="58" width="14" height="52" rx="7" fill="#3a3228"></rect>
-                  <rect x="58" y="58" width="14" height="52" rx="7" fill="#3a3228"></rect>
-                  <rect x="24" y="116" width="32" height="16" rx="6" fill="#3a3228"></rect>
-                  <rect x="24" y="132" width="13" height="70" rx="6" fill="#3a3228"></rect>
-                  <rect x="43" y="132" width="13" height="70" rx="6" fill="#3a3228"></rect>
+                  <circle cx="40" cy="20" r="14" fill="#3a3228"></circle>
+                  <rect x="16" y="46" width="8" height="76" rx="4" fill="#3a3228" transform="rotate(12 22 50)"></rect>
+                  <rect x="56" y="46" width="8" height="76" rx="4" fill="#3a3228" transform="rotate(-12 58 50)"></rect>
+                  <rect x="23" y="34" width="34" height="92" rx="12" fill="#3a3228"></rect>
+                  <rect x="26" y="122" width="12" height="94" rx="6" fill="#3a3228"></rect>
+                  <rect x="42" y="122" width="12" height="94" rx="6" fill="#3a3228"></rect>
                 </svg>
                 <template x-for="zona in zonasBoneco" :key="zona.id">
                   <div class="zona" :class="zona.id">
@@ -1182,7 +1250,7 @@
                           <div class="efeito" x-show="!linha.vazio" x-text="linha.item ? linha.item.efeito : ''"></div>
                         </td>
                         <td class="acao">
-                          <button type="button" x-show="!linha.vazio" :class="linha.item && linha.item.equipado ? 'equipado' : ''" @click="linha.item && equipar(linha.item.id)" x-text="linha.item && linha.item.equipado ? 'Desequipar' : 'Equipar'"></button>
+                          <button type="button" x-show="!linha.vazio" :class="linha.item && linha.item.equipado ? 'equipado' : ''" @click="linha.item && equipar(linha.item)" x-text="linha.item && linha.item.equipado ? 'Desequipar' : 'Equipar'"></button>
                         </td>
                       </tr>
                     </template>
@@ -1194,29 +1262,49 @@
 
           <section class="cartao" x-show="ecra === 'mercado'">
             <h2 class="sec-titulo">Mercado</h2>
+            <div class="abas" role="tablist" aria-label="Tipos do mercado">
+              <template x-for="aba in abasMercado" :key="aba.id">
+                <button type="button" role="tab" :class="abaMercado === aba.id ? 'ativo' : ''" :aria-selected="abaMercado === aba.id" @click="abaMercado = aba.id" x-text="aba.nome"></button>
+              </template>
+            </div>
+            <div class="mercado-tabela">
             <table class="tabela-mercado">
               <thead>
                 <tr>
-                  <th>Tipo</th>
+                  <th x-show="abaMercado === 'armadura'">Zona</th>
+                  <th class="tens">Tens</th>
                   <th>Item</th>
-                  <th></th>
+                  <template x-for="stat in colunasStatMercado()" :key="stat.id">
+                    <th class="stat" x-text="stat.simbolo"></th>
+                  </template>
+                  <th>Comprar</th>
+                  <th>Vender</th>
                 </tr>
               </thead>
               <tbody>
                 <template x-for="linha in linhasMercado()" :key="linha.id">
                   <tr :class="!linha.fimTipo && 'mesmo-tipo'">
-                    <td class="tipo-item" x-text="linha.tipo"></td>
+                    <td class="tipo-item" x-show="abaMercado === 'armadura'" x-text="linha.tipo"></td>
+                    <td class="tens" x-text="textoTens(linha.item)"></td>
                     <td>
                       <span x-text="linha.item.nome"></span>
-                      <div class="efeito" x-text="linha.item.efeito"></div>
+                      <div class="efeito" x-show="descricaoMercado(linha.item)" x-text="descricaoMercado(linha.item)"></div>
+                    </td>
+                    <template x-for="stat in colunasStatMercado()" :key="stat.id">
+                      <td class="stat" x-text="textoStatMercado(linha.item, stat.id)"></td>
+                    </template>
+                    <td class="acao">
+                      <button type="button" @click="comprar(linha.item)" x-text="linha.item.preco + ' 💰'"></button>
                     </td>
                     <td class="acao">
-                      <button type="button" @click="linha.item.teu ? vender(linha.item.id) : comprar(linha.item)" x-text="linha.item.teu ? ('Vender ' + linha.item.venda + ' 💰') : (linha.item.preco + ' 💰')"></button>
+                      <button type="button" class="vender" x-show="linha.item.venda" :disabled="!linha.item.quantidade" @click="vender(linha.item.id)" x-text="linha.item.venda + ' 💰'"></button>
+                      <span class="vazio" x-show="!linha.item.venda">—</span>
                     </td>
                   </tr>
                 </template>
               </tbody>
             </table>
+            </div>
           </section>
           <template x-if="statAberto && explicacoes[statAberto]">
           <div class="popup-fundo" style="display: flex" @click.self="statAberto = ''" @keydown.escape.window="statAberto = ''">

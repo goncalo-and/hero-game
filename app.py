@@ -34,6 +34,14 @@ MAX_RONDAS = 20
 # O cardio sobe este máximo; a velocidade de recuperação fica na mesma.
 STAMINA_MAX = 100.0
 STAMINA_POR_SEGUNDO = STAMINA_MAX / 360.0
+# 100 de fome duram 24 horas se o HP e a stamina não estiverem a recuperar.
+# Cada ponto recuperado de HP ou stamina tira também 0.1 de fome, enquanto recupera.
+FOME_MAX = 100.0
+FOME_POR_SEGUNDO = FOME_MAX / (24.0 * 3600.0)
+FOME_POR_RECUPERACAO = 0.1
+# Abaixo disto, HP e stamina recuperam à velocidade da fome + 1%. A 0, o HP perde 1 por hora.
+FOME_LIMIAR = 0.25
+HP_FOME_POR_SEGUNDO = 1.0 / 3600.0
 # Cada ataque ou tentativa de fuga gasta isto. A barra base dá para vinte turnos.
 TURNO_STAMINA = 5.0
 
@@ -119,10 +127,11 @@ MERCADO = (
         "id": "refeicao",
         "nome": "Refeição",
         "compra": "a Refeição",
-        "efeito": "Enche ⚡",
+        "efeito": "Enche 🍖 e ⚡",
         "preco": 16,
         "tipo": "stamina",
         "quantidade": 10000,
+        "fome": True,
     },
     {
         "id": "faca",
@@ -651,19 +660,214 @@ def pv_maximo(constituicao):
     return max(1, constituicao)
 
 
+def cobrar_recuperacao(heroi, pontos):
+    if pontos <= 0:
+        return
+    heroi["fome"] = round(max(0.0, float(heroi.get("fome") or 0) - float(pontos) * FOME_POR_RECUPERACAO), 3)
+
+
+def fator_recuperacao(fome):
+    """A 25% ou mais, recupera tudo. Abaixo disso, a velocidade é a fome + 1%."""
+    if fome < FOME_MAX * FOME_LIMIAR:
+        return (max(0.0, float(fome)) + 1.0) / 100.0
+    return 1.0
+
+
+def taxas_corpo(heroi):
+    """Taxas atuais de HP, stamina e fome. A fome desce com o tempo e com o que se recupera."""
+    fome = float(heroi.get("fome") or 0)
+    teto_pv = float(pv_maximo(heroi["constituicao"]))
+    teto_stamina = float(heroi.get("stamina_max") or STAMINA_MAX)
+    fator = fator_recuperacao(fome)
+    if float(heroi["pv"]) < teto_pv - 1e-9:
+        pv_taxa = HP_POR_SEGUNDO * fator
+    else:
+        pv_taxa = 0.0
+    if fome <= 0 and float(heroi["pv"]) > 0:
+        pv_taxa -= HP_FOME_POR_SEGUNDO
+    if a_gastar_stamina(heroi):
+        stamina_taxa = float(heroi.get("stamina_taxa") or 0.0)
+        if stamina_taxa < 0 and float(heroi["stamina"]) <= 1e-9:
+            stamina_taxa = 0.0
+    elif float(heroi["stamina"]) < teto_stamina - 1e-9:
+        stamina_taxa = STAMINA_POR_SEGUNDO * fator
+    else:
+        stamina_taxa = 0.0
+    recuperado = max(0.0, pv_taxa) + max(0.0, stamina_taxa)
+    fome_taxa = 0.0 if fome <= 0 else -(FOME_POR_SEGUNDO + recuperado * FOME_POR_RECUPERACAO)
+    return pv_taxa, stamina_taxa, fome_taxa
+
+
+def taxa_fome(heroi):
+    return -taxas_corpo(heroi)[2]
+
+
+def sincronizar_corpo(heroi, agora):
+    """Avança HP, stamina e fome até `agora`, ou até a stamina acabar."""
+    if heroi.get("fome") is None:
+        heroi["fome"] = FOME_MAX
+    if float(heroi.get("fome_em") or 0) <= 0:
+        heroi["fome"] = FOME_MAX
+        heroi["fome_em"] = agora
+    if float(heroi.get("pv_em") or 0) <= 0:
+        heroi["pv"] = min(float(pv_maximo(heroi["constituicao"])), float(heroi["pv"]))
+        heroi["pv_em"] = agora
+    if float(heroi.get("stamina_em") or 0) <= 0:
+        heroi["stamina"] = float(STAMINA_MAX)
+        heroi["stamina_em"] = agora
+    inicio = min(float(heroi["fome_em"]), float(heroi["pv_em"]), float(heroi["stamina_em"]))
+    t = inicio
+    teto_pv = float(pv_maximo(heroi["constituicao"]))
+    teto_stamina = float(heroi.get("stamina_max") or STAMINA_MAX)
+    for _ in range(200000):
+        if t >= agora - 1e-9:
+            break
+        pv_taxa, stamina_taxa, fome_taxa = taxas_corpo(heroi)
+        dt = agora - t
+        if 0 < float(heroi["fome"]) < FOME_MAX * FOME_LIMIAR:
+            dt = min(dt, 1.0)
+        if pv_taxa > 0:
+            dt = min(dt, (teto_pv - float(heroi["pv"])) / pv_taxa)
+        elif pv_taxa < 0 and float(heroi["pv"]) > 0:
+            dt = min(dt, float(heroi["pv"]) / (-pv_taxa))
+        if stamina_taxa > 0:
+            dt = min(dt, (teto_stamina - float(heroi["stamina"])) / stamina_taxa)
+        elif stamina_taxa < 0 and float(heroi["stamina"]) > 0:
+            dt = min(dt, float(heroi["stamina"]) / (-stamina_taxa))
+        if fome_taxa < 0 and float(heroi["fome"]) > 0:
+            dt = min(dt, float(heroi["fome"]) / (-fome_taxa))
+            limiar = FOME_MAX * FOME_LIMIAR
+            if float(heroi["fome"]) > limiar:
+                dt = min(dt, (float(heroi["fome"]) - limiar) / (-fome_taxa))
+        if dt <= 1e-9:
+            if float(heroi["pv"]) >= teto_pv:
+                heroi["pv"] = teto_pv
+            if float(heroi["stamina"]) >= teto_stamina:
+                heroi["stamina"] = teto_stamina
+            if float(heroi["fome"]) <= 0:
+                heroi["fome"] = 0.0
+            elif abs(float(heroi["fome"]) - FOME_MAX * FOME_LIMIAR) < 1e-6:
+                heroi["fome"] = FOME_MAX * FOME_LIMIAR
+            t += 1e-6
+            continue
+        heroi["pv"] = float(heroi["pv"]) + pv_taxa * dt
+        heroi["stamina"] = float(heroi["stamina"]) + stamina_taxa * dt
+        heroi["fome"] = float(heroi["fome"]) + fome_taxa * dt
+        t += dt
+        if stamina_taxa < 0 and heroi["stamina"] <= 1e-6:
+            heroi["stamina"] = 0.0
+            heroi["_esgotou_em"] = t
+            break
+        if heroi["pv"] <= 1e-9:
+            heroi["pv"] = 0.0
+            if not inconsciente(heroi, t):
+                heroi["inconsciente_ate"] = t + INCONSCIENTE_SEGUNDOS
+    heroi["pv"] = round(min(teto_pv, max(0.0, float(heroi["pv"]))), 3)
+    heroi["stamina"] = round(min(teto_stamina, max(0.0, float(heroi["stamina"]))), 3)
+    heroi["fome"] = round(min(FOME_MAX, max(0.0, float(heroi["fome"]))), 3)
+    marca = heroi.get("_esgotou_em") or agora
+    heroi["pv_em"] = marca
+    heroi["stamina_em"] = marca
+    heroi["fome_em"] = marca
+
+
+def momento_stamina_zero(heroi):
+    """Quando a stamina chega a zero, se estiver a ser gasta. Senão, nada."""
+    if not a_gastar_stamina(heroi):
+        return None
+    taxa = float(heroi.get("stamina_taxa") or 0.0)
+    if taxa >= 0:
+        return None
+    stamina = float(heroi.get("stamina") or 0)
+    marca = float(heroi.get("stamina_em") or 0)
+    if stamina <= 1e-9:
+        return marca
+    return marca + stamina / (-taxa)
+
+
+def fome_no_instante(heroi, momento):
+    sync = heroi.get("_fome_sync")
+    if not sync:
+        return float(heroi.get("fome") or 0)
+    fome = float(sync["fome"])
+    inicio = float(sync["em"])
+    if momento <= inicio:
+        return fome
+    troca = sync.get("troca")
+    if troca is not None and troca <= inicio:
+        return max(0.0, fome - (momento - inicio) * sync["taxa_depois"])
+    if troca is None or momento <= troca:
+        return max(0.0, fome - (momento - inicio) * sync["taxa"])
+    meio = max(0.0, fome - max(0.0, troca - inicio) * sync["taxa"])
+    return max(0.0, meio - (momento - troca) * sync["taxa_depois"])
+
+
+def sincronizar_fome(heroi, agora):
+    """A fome desce com o tempo. A primeira leitura só marca o relógio."""
+    if heroi.get("fome") is None:
+        heroi["fome"] = FOME_MAX
+    if float(heroi.get("fome_em") or 0) <= 0:
+        heroi["fome"] = FOME_MAX
+        heroi["fome_em"] = agora
+        heroi["_fome_sync"] = {"fome": FOME_MAX, "em": agora, "taxa": 0.0, "troca": None, "taxa_depois": 0.0}
+        return
+    inicio = float(heroi["fome_em"])
+    fome = float(heroi["fome"])
+    taxa = taxa_fome(heroi)
+    troca = momento_stamina_zero(heroi)
+    heroi["_fome_sync"] = {
+        "fome": fome,
+        "em": inicio,
+        "taxa": taxa,
+        "troca": troca,
+        "taxa_depois": FOME_POR_SEGUNDO,
+    }
+    heroi["fome"] = round(fome_no_instante(heroi, agora), 3)
+    heroi["fome_em"] = agora
+
+
 def sincronizar_pv(heroi, agora):
-    """Sobe o HP até ao máximo. A primeira leitura só marca o relógio."""
+    """Sobe o HP até ao máximo. A 0 de fome, perde 1 HP por hora e não regenera."""
     teto = float(pv_maximo(heroi["constituicao"]))
     if heroi.get("pv_em", 0) <= 0:
         heroi["pv"] = min(teto, float(heroi["pv"]))
         heroi["pv_em"] = agora
         return
-    if heroi["pv"] >= teto:
-        heroi["pv"] = teto
-        heroi["pv_em"] = agora
-        return
-    decorrido = max(0.0, agora - heroi["pv_em"])
-    heroi["pv"] = min(teto, round(float(heroi["pv"]) + decorrido * HP_POR_SEGUNDO, 3))
+    inicio = float(heroi["pv_em"])
+    pv = float(heroi["pv"])
+    fome_inicio = fome_no_instante(heroi, inicio)
+    zero_em = None
+    if fome_inicio <= 0:
+        zero_em = inicio
+    else:
+        sync = heroi.get("_fome_sync") or {}
+        taxa = float(sync.get("taxa") or 0)
+        troca = sync.get("troca")
+        lenta = float(sync.get("taxa_depois") or FOME_POR_SEGUNDO)
+        if troca is not None and troca <= inicio:
+            taxa = lenta
+            troca = None
+        if taxa > 0:
+            if troca is None or troca <= inicio or fome_inicio - (troca - inicio) * taxa > 0:
+                if troca is None or troca <= inicio:
+                    zero_em = inicio + fome_inicio / taxa
+                else:
+                    meio = fome_inicio - (troca - inicio) * taxa
+                    zero_em = troca + meio / lenta
+            else:
+                zero_em = inicio + fome_inicio / taxa
+    if zero_em is not None and zero_em < inicio:
+        zero_em = inicio
+    if zero_em is None or zero_em >= agora:
+        if pv < teto:
+            pv = min(teto, pv + max(0.0, agora - inicio) * HP_POR_SEGUNDO)
+    else:
+        if pv < teto and zero_em > inicio:
+            pv = min(teto, pv + (zero_em - inicio) * HP_POR_SEGUNDO)
+        pv = max(0.0, pv - max(0.0, agora - zero_em) * HP_FOME_POR_SEGUNDO)
+        if pv <= 0 and not inconsciente(heroi, agora):
+            heroi["inconsciente_ate"] = agora + INCONSCIENTE_SEGUNDOS
+    heroi["pv"] = round(min(teto, pv), 3)
     heroi["pv_em"] = agora
 
 
@@ -927,6 +1131,15 @@ def definir_ouro(heroi, total):
     total = round(max(0.0, float(total)), 3)
     heroi["ouro"] = int(total)
     heroi["ouro_frac"] = round(total - heroi["ouro"], 3)
+
+
+def duracao_treino(heroi, fim):
+    if heroi.get("ocupado_total"):
+        total = float(heroi["ocupado_total"])
+        feito = total - max(0.0, float(heroi["ocupado_ate"]) - float(fim))
+        return max(0.0, min(total, feito))
+    inicio = float(heroi.get("ocupado_ate") or fim)
+    return max(0.0, float(fim) - inicio)
 
 
 def ganhos_do_treino(heroi, treino, agora=None):
@@ -1200,7 +1413,7 @@ def retirar_ganhos(heroi, ganhos):
 
 def aplicar_treino(heroi, treino):
     aplicar_ganhos(heroi, treino["ganhos"])
-    nota = f"{treino['nome']} concluído. {treino['efeito']}."
+    nota = f"{treino['nome']} concluído. Treinaste {texto_duracao(duracao_treino(heroi, time.time()))}. {treino['efeito']}."
     heroi["notas"].append(com_stamina_max(com_stamina_gasta(nota, heroi), heroi, treino["ganhos"]))
 
 
@@ -1211,6 +1424,7 @@ def acabar_por_stamina(heroi, momento):
         return
     treino = TREINOS_POR_ID.get(heroi["ocupado_alvo"])
     nome = treino["nome"] if treino else "treino"
+    segundos = duracao_treino(heroi, momento)
     descricao = ""
     if treino:
         parciais = ganhos_do_treino(heroi, treino, momento)
@@ -1221,7 +1435,7 @@ def acabar_por_stamina(heroi, momento):
     heroi["ocupado_ate"] = 0
     heroi["ocupado_total"] = 0
     heroi["stamina_taxa"] = 0.0
-    nota = f"Acabou a stamina no {nome}."
+    nota = f"Acabou a stamina no {nome}. Treinaste {texto_duracao(segundos)}."
     if descricao:
         nota = f"{nota} {descricao}."
     heroi["notas"].append(com_stamina_max(com_stamina_gasta(nota, heroi), heroi, parciais if treino else None))
@@ -1276,8 +1490,32 @@ def sincronizar_stamina(heroi, agora):
         heroi["stamina"] = teto
         heroi["stamina_em"] = agora
         return
-    decorrido = max(0.0, agora - heroi["stamina_em"])
-    heroi["stamina"] = min(teto, heroi["stamina"] + decorrido * STAMINA_POR_SEGUNDO)
+    inicio = float(heroi["stamina_em"])
+    decorrido = max(0.0, agora - inicio)
+    taxa = STAMINA_POR_SEGUNDO
+    limiar = FOME_MAX * FOME_LIMIAR
+    fome_inicio = fome_no_instante(heroi, inicio)
+    if fome_inicio < limiar:
+        ganho = decorrido * taxa * 0.5
+    else:
+        cruza = None
+        sync = heroi.get("_fome_sync") or {}
+        queda = float(sync.get("taxa") or 0)
+        troca = sync.get("troca")
+        if queda > 0:
+            if troca is None or inicio < troca:
+                falta = fome_inicio - limiar
+                cruza = inicio + falta / queda
+                if troca is not None and cruza > troca:
+                    meio = fome_inicio - (troca - inicio) * queda
+                    cruza = troca + max(0.0, meio - limiar) / FOME_POR_SEGUNDO
+            else:
+                cruza = inicio + (fome_inicio - limiar) / FOME_POR_SEGUNDO
+        if cruza is not None and inicio < cruza < agora:
+            ganho = (cruza - inicio) * taxa + (agora - cruza) * taxa * 0.5
+        else:
+            ganho = decorrido * taxa
+    heroi["stamina"] = min(teto, heroi["stamina"] + ganho)
     heroi["stamina_em"] = agora
 
 
@@ -1300,7 +1538,9 @@ def concluir(heroi, agora=None):
         nome = dict(ATRIBUTOS)[heroi["ocupado_alvo"]]
         heroi["notas"].append(f"Treino de {nome} concluído (+1).")
     elif heroi["ocupado_tipo"] == "descanso":
-        heroi["pv"] = pv_maximo(heroi["constituicao"])
+        teto = pv_maximo(heroi["constituicao"])
+        cobrar_recuperacao(heroi, max(0.0, teto - float(heroi["pv"])))
+        heroi["pv"] = teto
         heroi["notas"].append("Descansaste. HP no máximo.")
 
     heroi["notas"] = heroi["notas"][-20:]
@@ -1430,7 +1670,6 @@ def estado_publico(heroi):
         "pv": heroi["pv"],
         "pv_max": pv_max,
         "pv_em": heroi.get("pv_em") or 0,
-        "pv_regen": HP_POR_SEGUNDO,
         "stamina": round(heroi["stamina"], 2),
         "stamina_max": heroi.get("stamina_max") or STAMINA_MAX,
         "stamina_em": heroi["stamina_em"],
@@ -1439,6 +1678,12 @@ def estado_publico(heroi):
             if a_gastar_stamina(heroi)
             else STAMINA_POR_SEGUNDO
         ),
+        "fome": round(float(heroi.get("fome") or 0), 2),
+        "fome_max": FOME_MAX,
+        "fome_em": heroi.get("fome_em") or 0,
+        "fome_taxa": taxas_corpo(heroi)[2],
+        "pv_regen": taxas_corpo(heroi)[0],
+        "pv_fome": HP_FOME_POR_SEGUNDO,
         "treinos": [
             {
                 "id": treino["id"],
@@ -1642,6 +1887,10 @@ def init_db():
         conn.execute("ALTER TABLE heroi ADD COLUMN stamina_inicio REAL")
     if "oficios_xp" not in colunas:
         conn.execute("ALTER TABLE heroi ADD COLUMN oficios_xp TEXT NOT NULL DEFAULT '{}'")
+    if "fome" not in colunas:
+        conn.execute("ALTER TABLE heroi ADD COLUMN fome REAL NOT NULL DEFAULT 100")
+    if "fome_em" not in colunas:
+        conn.execute("ALTER TABLE heroi ADD COLUMN fome_em REAL NOT NULL DEFAULT 0")
     conn.commit()
     conn.close()
 
@@ -1667,6 +1916,8 @@ def ler_heroi(conn):
         heroi["stamina_inicio"] = float(heroi["stamina_inicio"])
     bruto_xp = heroi.get("oficios_xp") or "{}"
     heroi["oficios_xp"] = json.loads(bruto_xp) if isinstance(bruto_xp, str) else dict(bruto_xp)
+    heroi["fome"] = float(heroi.get("fome") if heroi.get("fome") is not None else FOME_MAX)
+    heroi["fome_em"] = float(heroi.get("fome_em") or 0)
     return heroi
 
 
@@ -1679,7 +1930,7 @@ def gravar(conn, heroi):
             ocupado_alvo = ?, combate = ?, notas = ?, stamina = ?, stamina_em = ?,
             stamina_max = ?, stamina_taxa = ?, itens = ?, armadura = ?, ouro_frac = ?, pv_em = ?,
             equipados = ?, luta = ?, modelo = ?, inconsciente_ate = ?, stamina_inicio = ?,
-            oficios_xp = ?
+            oficios_xp = ?, fome = ?, fome_em = ?
         WHERE id = 1
         """,
         (
@@ -1701,6 +1952,8 @@ def gravar(conn, heroi):
             float(heroi.get("inconsciente_ate") or 0),
             heroi.get("stamina_inicio"),
             json.dumps(heroi.get("oficios_xp") or {}, ensure_ascii=False),
+            float(heroi.get("fome") if heroi.get("fome") is not None else FOME_MAX),
+            float(heroi.get("fome_em") or 0),
         ),
     )
 
@@ -1752,12 +2005,11 @@ def carregar(conn):
         else:
             fechar_profissao(heroi, agora, "Acabou o")
     marcar_stamina_inicio(heroi, agora)
-    sincronizar_pv(heroi, agora)
-    sincronizar_stamina(heroi, agora)
+    sincronizar_corpo(heroi, agora)
     esgotou = heroi.pop("_esgotou_em", None)
     if esgotou is not None:
         acabar_por_stamina(heroi, esgotou)
-        sincronizar_stamina(heroi, agora)
+        sincronizar_corpo(heroi, agora)
     concluir(heroi, agora)
     gravar(conn, heroi)
     return heroi
@@ -1812,16 +2064,32 @@ def usar_item(heroi, item):
         maximo = pv_maximo(heroi["constituicao"])
         if heroi["pv"] >= maximo:
             return "Já tens o ❤️ cheio."
+        ganho_pv = maximo - float(heroi["pv"])
         heroi["pv"] = maximo
+        cobrar_recuperacao(heroi, ganho_pv)
         nota = f"Tomaste {item['compra']}. Ficas com {texto_numero(heroi['pv'])}/{texto_numero(maximo)} ❤️."
     elif item["tipo"] == "stamina":
         teto = float(heroi.get("stamina_max") or STAMINA_MAX)
-        if heroi["stamina"] >= teto - 0.05:
+        fome_cheia = float(heroi.get("fome") or 0) >= FOME_MAX - 0.05
+        stamina_cheia = heroi["stamina"] >= teto - 0.05
+        if item.get("fome"):
+            if stamina_cheia and fome_cheia:
+                return "Já tens a 🍖 e a ⚡ cheias."
+        elif stamina_cheia:
             return "Já tens a ⚡ cheia."
         antes = heroi["stamina"]
         heroi["stamina"] = min(teto, heroi["stamina"] + item["quantidade"])
         ganho = round(heroi["stamina"] - antes, 3)
-        nota = f"Tomaste {item['compra']}. +{texto_numero(ganho)} ⚡."
+        cobrar_recuperacao(heroi, ganho)
+        if item.get("fome"):
+            heroi["fome"] = FOME_MAX
+            heroi["fome_em"] = time.time()
+            nota = f"Tomaste {item['compra']}. Ficas com a 🍖 cheia"
+            if ganho > 0:
+                nota += f" e +{texto_numero(ganho)} ⚡"
+            nota += "."
+        else:
+            nota = f"Tomaste {item['compra']}. +{texto_numero(ganho)} ⚡."
     else:
         return "Isso não se toma."
     heroi["itens"].remove(item["id"])
@@ -2048,6 +2316,7 @@ def cancelar():
             return responder(heroi, "Não estás a treinar.", 400)
         treino = TREINOS_POR_ID.get(heroi["ocupado_alvo"])
         nome = treino["nome"] if treino else "treino"
+        segundos = duracao_treino(heroi, time.time())
         # Treinos antigos já tinham descontado o custo todo no início.
         if treino and not heroi.get("stamina_taxa") and heroi["ocupado_total"]:
             restante = max(0.0, heroi["ocupado_ate"] - time.time())
@@ -2065,7 +2334,7 @@ def cancelar():
         heroi["ocupado_ate"] = 0
         heroi["ocupado_total"] = 0
         heroi["stamina_taxa"] = 0.0
-        nota = f"Cancelaste o {nome}."
+        nota = f"Cancelaste o {nome}. Treinaste {texto_duracao(segundos)}."
         if descricao:
             nota = f"{nota} {descricao}."
         heroi["notas"].append(com_stamina_max(com_stamina_gasta(nota, heroi), heroi, parciais if treino else None))

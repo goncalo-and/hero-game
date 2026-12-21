@@ -86,6 +86,7 @@
     }
     .barra.pv > span { background: #d4533c; }
     .barra.stamina > span { background: #6fbf86; }
+    .barra.fome > span { background: #d4a24a; }
     .barra.xp > span { background: #7f9ed6; }
     .barra.espera > span { background: #e6b15a; }
     .cartao {
@@ -97,7 +98,7 @@
     }
     .atributos {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(7.2rem, 1.45fr) auto;
+      grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(12.5rem, 2.1fr) auto;
       gap: 0.6rem;
       margin-top: 0.9rem;
     }
@@ -270,8 +271,24 @@
       cursor: pointer;
     }
     .atributo:hover { border-color: #5a4c3c; }
-    .pools > div { cursor: pointer; }
-    .pools { gap: 0.7rem; }
+    .pools > div {
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+    .pools { gap: 0.28rem; padding-top: 0.55rem; padding-bottom: 0.55rem; }
+    .pools .mod.hp {
+      flex: 0 0 auto;
+      font-size: 0.92rem;
+      min-width: 5.6rem;
+      text-align: left;
+    }
+    .pools .barra {
+      flex: 1 1 auto;
+      margin-top: 0;
+      min-width: 2.4rem;
+    }
     .mod {
       font-variant-numeric: tabular-nums;
       font-size: 1.7rem;
@@ -323,6 +340,10 @@
     .aviso {
       margin: 0 0 0.8rem;
       color: #f0a090;
+    }
+    .fim-treino {
+      margin: 0 0 0.8rem;
+      color: #f6e7c8;
     }
     .erro {
       margin: 0 0 0.8rem;
@@ -626,6 +647,8 @@
           { id: "arma", nome: "Arma 1" },
           { id: "escudo", nome: "Arma 2" },
         ],
+        avisoTreino: "",
+        avisoOficio: "",
         abaMercado: "consumivel",
         abasMercado: [
           { id: "consumivel", nome: "Consumíveis", grupos: ["consumivel"] },
@@ -651,8 +674,9 @@
           destreza: { nome: "Agilidade", simbolo: "🏃", texto: "Decide se o golpe acerta e se consegues fugir. A hipótese de acerto é a tua agilidade a dividir pela soma das duas. Também conta para alguns ofícios." },
           inteligencia: { nome: "Inteligência", simbolo: "🧠", texto: "Não entra nas lutas. Serve para os ofícios: quanto mais perto do recomendado, maior a eficiência." },
           armadura: { nome: "Armadura", simbolo: "🛡️", texto: "Anula dano até ao próprio valor. O que passar disso tira ❤️. Vem do equipamento." },
-          hp: { nome: "HP", simbolo: "❤️", texto: "É a vida. O máximo é a tua constituição. Regenera sozinho, 1 ponto a cada 10 segundos. Se chegares a 0, ficas inconsciente durante 5 minutos." },
-          stamina: { nome: "Stamina", simbolo: "⚡", texto: "Gasta-se a treinar, a trabalhar e em cada turno de luta. Recupera sozinha quando não estás a treinar nem a trabalhar. O máximo sobe com o cardio e com a pliometria." },
+          hp: { nome: "HP", simbolo: "❤️", texto: "É a vida. O máximo é a tua constituição. Regenera sozinho, 1 ponto a cada 10 segundos. Abaixo de 25% de 🍖, recupera à velocidade da 🍖 + 1%. A 0 de 🍖, perde 1 por hora. Se chegares a 0, ficas inconsciente durante 5 minutos." },
+          stamina: { nome: "Stamina", simbolo: "⚡", texto: "Gasta-se a treinar, a trabalhar e em cada turno de luta. Recupera sozinha quando não estás a treinar nem a trabalhar. Abaixo de 25% de 🍖, recupera à velocidade da 🍖 + 1%. O máximo sobe com o cardio e com a pliometria." },
+          fome: { nome: "Fome", simbolo: "🍖", texto: "A 🍖 desce 100 por dia. Cada 10 de ❤️ ou ⚡ que recuperas gastam mais 1 de 🍖. Abaixo de 25%, o ❤️ e a ⚡ recuperam mais devagar: a velocidade é a 🍖 + 1%. A 0, perdes 1 ❤️ por hora. Comer enche a 🍖." },
           ouro: { nome: "Ouro", simbolo: "💰", texto: "Serve para comprar no mercado. Ganha-se nos ofícios quando o trabalho acaba, e a vender itens." },
         },
         async init() {
@@ -682,9 +706,24 @@
           this.atualizar();
         },
         aplicar(data) {
+          const antes = this.heroi;
           this.heroi = data.heroi;
           this.erro = data.erro || "";
           if (typeof data.agora === "number") this.desvio = data.agora - Date.now() / 1000;
+          if (antes && antes.ocupado_tipo === "treino" && data.heroi && data.heroi.ocupado_tipo !== "treino") {
+            this.avisoTreino = (data.heroi.notas && data.heroi.notas[0]) || "";
+          }
+          if (antes && antes.ocupado_tipo === "profissao" && data.heroi) {
+            const acabou = data.heroi.ocupado_tipo !== "profissao" || data.heroi.ocupado_alvo !== antes.ocupado_alvo;
+            if (acabou) this.avisoOficio = (data.heroi.notas && data.heroi.notas[0]) || "";
+          }
+        },
+        irPara(ecra) {
+          if (this.ecra !== ecra) {
+            this.avisoTreino = "";
+            this.avisoOficio = "";
+          }
+          this.ecra = ecra;
         },
         async atualizar() {
           if (this.pendente) return;
@@ -719,6 +758,7 @@
         criar() { return this.accao("/api/criar", { nome: this.nome }); },
         treinar(id) {
           if (this.pedirTroca({ tipo: "treino", id, nome: this.nomeTreino(id) })) return;
+          this.avisoTreino = "";
           return this.accao("/api/treinar", { treino: id });
         },
         cancelar() { return this.accao("/api/cancelar"); },
@@ -734,7 +774,7 @@
           if (!h || !item) return "";
           const ouro = Number(h.ouro) || 0;
           if (ouro < item.preco) {
-            return "Não tens ouro que chegue. Tens " + this.textoNumero(ouro) + " 💰 e custa " + item.preco + " 💰.";
+            return "Não tens ouro que chegue. Tens " + this.textoInteiro(ouro) + " 💰 e custa " + item.preco + " 💰.";
           }
           return "";
         },
@@ -755,7 +795,8 @@
           const h = this.heroi;
           if (!h || !item) return "";
           if (item.tipo === "cura" && this.pvAtual() >= h.pv_max) return "Já tens o ❤️ cheio.";
-          if (item.tipo === "stamina" && this.staminaAtual() >= h.stamina_max - 0.05) return "Já tens a ⚡ cheia.";
+          if (item.tipo === "stamina" && item.id === "refeicao" && this.staminaAtual() >= h.stamina_max - 0.05 && this.fomeAtual() >= h.fome_max - 0.05) return "Já tens a 🍖 e a ⚡ cheias.";
+          if (item.tipo === "stamina" && item.id !== "refeicao" && this.staminaAtual() >= h.stamina_max - 0.05) return "Já tens a ⚡ cheia.";
           return "";
         },
         async usar(item) {
@@ -797,6 +838,9 @@
           return this.pct(h.ocupado_total - this.falta(), h.ocupado_total);
         },
         textoNumero(n) {
+          return String(Math.round(Number(n)));
+        },
+        textoInteiro(n) {
           return String(Math.floor(Number(n)));
         },
         ouroAtual() {
@@ -877,7 +921,7 @@
           return linhas;
         },
         colunasStatMercado() {
-          if (this.abaMercado === "consumivel") return [{ id: "pv", simbolo: "❤️" }, { id: "stamina", simbolo: "⚡" }];
+          if (this.abaMercado === "consumivel") return [{ id: "pv", simbolo: "❤️" }, { id: "stamina", simbolo: "⚡" }, { id: "fome", simbolo: "🍖" }];
           if (this.abaMercado === "arma") return [{ id: "forca", simbolo: "💪" }, { id: "destreza", simbolo: "🏃" }];
           if (this.abaMercado === "escudo" || this.abaMercado === "armadura") return [{ id: "destreza", simbolo: "🏃" }, { id: "armadura", simbolo: "🛡️" }];
           return [];
@@ -892,6 +936,7 @@
               const ganho = String(item.efeito || "").match(/\+(\d+)/);
               return ganho ? ("+" + ganho[1]) : "—";
             }
+            if (chave === "fome") return item.id === "refeicao" ? "Enche" : "—";
             return "—";
           }
           const ganhos = item.ganhos || {};
@@ -966,21 +1011,81 @@
           }
           return "Descansar";
         },
-        pvAtual() {
+        corpoAgora() {
           const h = this.heroi;
-          if (!h) return 0;
-          const extra = (h.pv_regen || 0) * Math.max(0, this.agora - (h.pv_em || this.agora));
-          return Math.max(0, Math.min(h.pv_max, h.pv + extra));
+          if (!h) return { pv: 0, stamina: 0, fome: 0 };
+          if (this._corpo && this._corpo.agora === this.agora && this._corpo.marca === h.fome_em) return this._corpo;
+          let pv = Number(h.pv) || 0;
+          let stamina = Number(h.stamina) || 0;
+          let fome = Number(h.fome) || 0;
+          let t = Number(h.fome_em || h.pv_em || this.agora);
+          const fim = this.agora;
+          const tetoPv = Number(h.pv_max) || 0;
+          const tetoStamina = Number(h.stamina_max) || 0;
+          const gastando = h.ocupado_tipo === "treino" || h.ocupado_tipo === "profissao";
+          const gasto = gastando ? Number(h.stamina_regen) || 0 : 0;
+          const baseFome = 100 / (24 * 3600);
+          for (let i = 0; i < 200000 && t < fim - 1e-6; i++) {
+            const fator = fome < 25 ? (Math.max(0, fome) + 1) / 100 : 1;
+            let pvTaxa = 0;
+            if (pv < tetoPv - 1e-9) pvTaxa = 0.1 * fator;
+            if (fome <= 0 && pv > 0) pvTaxa -= 1 / 3600;
+            let staminaTaxa = 0;
+            if (gastando) staminaTaxa = stamina > 0 ? gasto : 0;
+            else if (stamina < tetoStamina - 1e-9) staminaTaxa = (100 / 360) * fator;
+            const fomeTaxa = fome <= 0 ? 0 : -(baseFome + (Math.max(0, pvTaxa) + Math.max(0, staminaTaxa)) * 0.1);
+            let dt = fim - t;
+            if (fome > 0 && fome < 25) dt = Math.min(dt, 1);
+            if (pvTaxa > 0) dt = Math.min(dt, (tetoPv - pv) / pvTaxa);
+            else if (pvTaxa < 0 && pv > 0) dt = Math.min(dt, pv / -pvTaxa);
+            if (staminaTaxa > 0) dt = Math.min(dt, (tetoStamina - stamina) / staminaTaxa);
+            else if (staminaTaxa < 0 && stamina > 0) dt = Math.min(dt, stamina / -staminaTaxa);
+            if (fomeTaxa < 0 && fome > 0) {
+              dt = Math.min(dt, fome / -fomeTaxa);
+              if (fome > 25) dt = Math.min(dt, (fome - 25) / -fomeTaxa);
+            }
+            if (dt <= 1e-6) {
+              if (pv >= tetoPv) pv = tetoPv;
+              if (stamina >= tetoStamina) stamina = tetoStamina;
+              if (fome <= 0) fome = 0;
+              else if (Math.abs(fome - 25) < 1e-4) fome = 25;
+              t += 1e-4;
+              continue;
+            }
+            pv += pvTaxa * dt;
+            stamina += staminaTaxa * dt;
+            fome += fomeTaxa * dt;
+            t += dt;
+            if (staminaTaxa < 0 && stamina <= 0) {
+              stamina = 0;
+              break;
+            }
+          }
+          this._corpo = {
+            agora: this.agora,
+            marca: h.fome_em,
+            pv: Math.max(0, Math.min(tetoPv, pv)),
+            stamina: Math.max(0, Math.min(tetoStamina, stamina)),
+            fome: Math.max(0, Math.min(h.fome_max, fome)),
+          };
+          return this._corpo;
+        },
+        fomeAtual() {
+          return this.corpoAgora().fome;
+        },
+        textoFome() {
+          const h = this.heroi;
+          return Math.round(this.fomeAtual()) + "/" + Math.round(h.fome_max);
+        },
+        pvAtual() {
+          return this.corpoAgora().pv;
         },
         staminaAtual() {
-          const h = this.heroi;
-          if (!h) return 0;
-          const extra = (h.stamina_regen || 0) * Math.max(0, this.agora - h.stamina_em);
-          return Math.max(0, Math.min(h.stamina_max, h.stamina + extra));
+          return this.corpoAgora().stamina;
         },
         textoStamina() {
           const h = this.heroi;
-          return Math.floor(this.staminaAtual()) + " / " + Math.floor(h.stamina_max);
+          return Math.round(this.staminaAtual()) + " / " + Math.round(h.stamina_max);
         },
         podeTreinar(custo) {
           const h = this.heroi;
@@ -1073,12 +1178,12 @@
 <body>
   <div class="moldura" x-data="jogo()" x-init="init()" x-cloak :class="heroi ? 'com-menu' : ''">
     <nav class="menu" x-show="heroi" aria-label="Secções">
-      <button type="button" :class="ecra === 'visao' ? 'ativo' : ''" @click="ecra = 'visao'">Visão geral</button>
-      <button type="button" :class="ecra === 'treinos' ? 'ativo' : ''" @click="ecra = 'treinos'">Treinos</button>
-      <button type="button" :class="ecra === 'lutas' ? 'ativo' : ''" @click="ecra = 'lutas'">Lutas</button>
-      <button type="button" :class="ecra === 'profissoes' ? 'ativo' : ''" @click="popup = ''; sitio = ''; ecra = 'profissoes'">Profissões</button>
-      <button type="button" :class="ecra === 'itens' ? 'ativo' : ''" @click="ecra = 'itens'">Itens</button>
-      <button type="button" :class="ecra === 'mercado' ? 'ativo' : ''" @click="ecra = 'mercado'">Mercado</button>
+      <button type="button" :class="ecra === 'visao' ? 'ativo' : ''" @click="irPara('visao')">Visão geral</button>
+      <button type="button" :class="ecra === 'treinos' ? 'ativo' : ''" @click="irPara('treinos')">Treinos</button>
+      <button type="button" :class="ecra === 'lutas' ? 'ativo' : ''" @click="irPara('lutas')">Lutas</button>
+      <button type="button" :class="ecra === 'profissoes' ? 'ativo' : ''" @click="popup = ''; sitio = ''; irPara('profissoes')">Profissões</button>
+      <button type="button" :class="ecra === 'itens' ? 'ativo' : ''" @click="irPara('itens')">Itens</button>
+      <button type="button" :class="ecra === 'mercado' ? 'ativo' : ''" @click="irPara('mercado')">Mercado</button>
     </nav>
     <div class="pagina">
     <p class="erro" x-show="erro" x-text="erro"></p>
@@ -1108,15 +1213,19 @@
             </template>
             <div class="atributo pools">
               <div role="button" tabindex="0" @click="statAberto = 'hp'" @keydown.enter.prevent="statAberto = 'hp'">
-                <div class="mod hp" x-effect="porTexto($el, textoNumero(pvAtual()) + '/' + textoNumero(heroi.pv_max) + ' ❤️')"></div>
                 <div class="barra pv"><span :style="'width:' + pct(pvAtual(), heroi.pv_max) + '%'"></span></div>
+                <div class="mod hp" x-effect="porTexto($el, textoNumero(pvAtual()) + '/' + textoNumero(heroi.pv_max) + ' ❤️')"></div>
               </div>
               <div role="button" tabindex="0" @click="statAberto = 'stamina'" @keydown.enter.prevent="statAberto = 'stamina'">
-                <div class="mod hp" x-effect="porTexto($el, textoStamina().replace(' / ', '/') + ' ⚡')"></div>
                 <div class="barra stamina"><span :style="'width:' + pct(staminaAtual(), heroi.stamina_max) + '%'"></span></div>
+                <div class="mod hp" x-effect="porTexto($el, textoStamina().replace(' / ', '/') + ' ⚡')"></div>
+              </div>
+              <div role="button" tabindex="0" @click="statAberto = 'fome'" @keydown.enter.prevent="statAberto = 'fome'">
+                <div class="barra fome"><span :style="'width:' + pct(fomeAtual(), heroi.fome_max) + '%'"></span></div>
+                <div class="mod hp" x-effect="porTexto($el, textoFome() + ' 🍖')"></div>
               </div>
             </div>
-            <div class="atributo ouro" role="button" tabindex="0" @click="statAberto = 'ouro'" @keydown.enter.prevent="statAberto = 'ouro'" x-effect="porTexto($el, textoNumero(ouroAtual()) + ' 💰')"></div>
+            <div class="atributo ouro" role="button" tabindex="0" @click="statAberto = 'ouro'" @keydown.enter.prevent="statAberto = 'ouro'" x-effect="porTexto($el, textoInteiro(ouroAtual()) + ' 💰')"></div>
           </div>
 
           <p class="aviso" x-show="inconsciente()" x-effect="porTexto($el, 'Estás inconsciente. Faltam ' + textoEspera(faltaInconsciente()) + '. O HP regenera sozinho.')"></p>
@@ -1144,6 +1253,7 @@
           <div x-show="ecra === 'treinos'">
           <section class="cartao">
             <h2 class="sec-titulo">Treinos</h2>
+            <p class="fim-treino" x-show="avisoTreino" x-text="avisoTreino"></p>
             <template x-for="treino in heroi.treinos" :key="treino.id">
               <div class="treino">
                 <div class="treino-linha">
@@ -1205,6 +1315,7 @@
           <div x-show="ecra === 'profissoes'">
           <section class="cartao" x-show="!sitio">
             <h2 class="sec-titulo">Profissões</h2>
+            <p class="fim-treino" x-show="avisoOficio" x-text="avisoOficio"></p>
             <div class="grelha">
               <template x-for="lugar in heroi.sitios || []" :key="lugar.id">
                 <button type="button" class="quadrado" :class="oficioDoLugar(lugar) && 'ativo'" @click="sitio = lugar.id">
@@ -1219,6 +1330,7 @@
               <h2 class="sec-titulo" x-text="lugarAtual() ? lugarAtual().nome : ''"></h2>
               <button type="button" @click="popup = ''; sitio = ''">Voltar</button>
             </div>
+            <p class="fim-treino" x-show="avisoOficio" x-text="avisoOficio"></p>
             <div class="tabela-wrap">
               <table class="tabela-oficios">
                 <thead>

@@ -439,6 +439,17 @@
       border-top: 1px solid #2c261f;
     }
     .notas li:first-child { border-top: 0; }
+    .notas button {
+      display: block;
+      width: 100%;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    .popup .linha { margin: 0.35rem 0 0; }
     .criar label {
       display: block;
       margin-bottom: 0.45rem;
@@ -651,10 +662,13 @@
         avisoOficio: "",
         abaMercado: "consumivel",
         abasMercado: [
-          { id: "consumivel", nome: "Consumíveis", grupos: ["consumivel"] },
+          { id: "consumivel", nome: "Consumíveis", grupos: ["alimentacao"] },
           { id: "arma", nome: "Armas", grupos: ["arma"] },
           { id: "escudo", nome: "Escudos", grupos: ["escudo"] },
           { id: "armadura", nome: "Armadura", grupos: ["cabeca", "corpo", "tudo", "calcas", "pes", "maos"] },
+        ],
+        tiposConsumivel: [
+          { id: "alimentacao", nome: "Alimentação" },
         ],
         tiposMercado: [
           { id: "cabeca", nome: "Cabeça" },
@@ -669,6 +683,8 @@
         troca: null,
         recusa: null,
         statAberto: "",
+        fimLuta: null,
+        logAberto: null,
         explicacoes: {
           forca: { nome: "Força", simbolo: "💪", texto: "É o dano de cada golpe que acerta. Também conta para alguns ofícios." },
           destreza: { nome: "Agilidade", simbolo: "🏃", texto: "Decide se o golpe acerta e se consegues fugir. A hipótese de acerto é a tua agilidade a dividir pela soma das duas. Também conta para alguns ofícios." },
@@ -676,7 +692,7 @@
           armadura: { nome: "Armadura", simbolo: "🛡️", texto: "Anula dano até ao próprio valor. O que passar disso tira ❤️. Vem do equipamento." },
           hp: { nome: "HP", simbolo: "❤️", texto: "É a vida. O máximo é a tua constituição. Regenera sozinho, 1 ponto a cada 10 segundos. Abaixo de 25% de 🍖, recupera à velocidade da 🍖 + 1%. A 0 de 🍖, perde 1 por hora. Se chegares a 0, ficas inconsciente durante 5 minutos." },
           stamina: { nome: "Stamina", simbolo: "⚡", texto: "Gasta-se a treinar, a trabalhar e em cada turno de luta. Recupera sozinha quando não estás a treinar nem a trabalhar. Abaixo de 25% de 🍖, recupera à velocidade da 🍖 + 1%. O máximo sobe com o cardio e com a pliometria." },
-          fome: { nome: "Fome", simbolo: "🍖", texto: "A 🍖 desce 100 por dia. Cada 10 de ❤️ ou ⚡ que recuperas gastam mais 1 de 🍖. Abaixo de 25%, o ❤️ e a ⚡ recuperam mais devagar: a velocidade é a 🍖 + 1%. A 0, perdes 1 ❤️ por hora. Comer enche a 🍖." },
+          fome: { nome: "Fome", simbolo: "🍖", texto: "A 🍖 desce 100 por dia. Cada 10 de ❤️ ou ⚡ que recuperas gastam mais 1 de 🍖. Abaixo de 25%, o ❤️ e a ⚡ recuperam mais devagar: a velocidade é a 🍖 + 1%. A 0, perdes 1 ❤️ por hora. Comer sobe a 🍖." },
           ouro: { nome: "Ouro", simbolo: "💰", texto: "Serve para comprar no mercado. Ganha-se nos ofícios quando o trabalho acaba, e a vender itens." },
         },
         async init() {
@@ -711,12 +727,40 @@
           this.erro = data.erro || "";
           if (typeof data.agora === "number") this.desvio = data.agora - Date.now() / 1000;
           if (antes && antes.ocupado_tipo === "treino" && data.heroi && data.heroi.ocupado_tipo !== "treino") {
-            this.avisoTreino = (data.heroi.notas && data.heroi.notas[0]) || "";
+            const nota = this.textoNota(data.heroi.notas && data.heroi.notas[0]);
+            if (!this.notaEhDeOficio(nota)) this.avisoTreino = nota;
           }
-          if (antes && antes.ocupado_tipo === "profissao" && data.heroi) {
-            const acabou = data.heroi.ocupado_tipo !== "profissao" || data.heroi.ocupado_alvo !== antes.ocupado_alvo;
-            if (acabou) this.avisoOficio = (data.heroi.notas && data.heroi.notas[0]) || "";
+          this.registarFimOficio(antes, data.heroi);
+          if (antes && antes.luta && data.heroi && !data.heroi.luta) {
+            this.fimLuta = data.heroi.combate || [];
           }
+        },
+        textoNota(nota) {
+          return nota && typeof nota === "object" ? (nota.texto || "") : (nota || "");
+        },
+        notaEhDeOficio(nota) {
+          const texto = String(nota || "");
+          return texto.indexOf("Trabalhaste") >= 0
+            || texto.indexOf("de gorjetas") >= 0
+            || texto.indexOf("Acabou a stamina no") >= 0
+            || texto.indexOf("Acabou o") >= 0;
+        },
+        mostrarFimOficio() {
+          const nota = this.textoNota(this.heroi && this.heroi.notas && this.heroi.notas[0]);
+          if (this.notaEhDeOficio(nota)) this.avisoOficio = nota;
+        },
+        registarFimOficio(antes, heroi) {
+          if (!antes || antes.ocupado_tipo !== "profissao" || !heroi) return;
+          const mudou = heroi.ocupado_tipo !== "profissao" || heroi.ocupado_alvo !== antes.ocupado_alvo;
+          if (mudou) this.mostrarFimOficio();
+        },
+        abrirNota(nota) {
+          if (nota && typeof nota === "object" && nota.combate && nota.combate.length) this.logAberto = nota.combate;
+        },
+        voltarSitio() {
+          this.popup = "";
+          this.sitio = "";
+          this.avisoOficio = "";
         },
         irPara(ecra) {
           if (this.ecra !== ecra) {
@@ -738,10 +782,16 @@
             this.pendente = false;
           }
         },
+        async esperarVez() {
+          while (this.pendente) {
+            await new Promise((resolve) => setTimeout(resolve, 30));
+          }
+        },
         async accao(url, body) {
-          if (this.pendente) return;
+          await this.esperarVez();
           this.pendente = true;
           this.erro = "";
+          let ok = false;
           try {
             const res = await fetch(url, {
               method: "POST",
@@ -749,29 +799,59 @@
               body: JSON.stringify(body || {}),
             });
             this.aplicar(await res.json());
+            ok = true;
           } catch (e) {
             this.erro = "Não consegui falar com o servidor.";
           } finally {
             this.pendente = false;
           }
+          return ok;
         },
         criar() { return this.accao("/api/criar", { nome: this.nome }); },
-        treinar(id) {
+        async recusarSeErro(nome) {
+          if (!this.erro) return;
+          this.recusa = { nome, porque: this.erro };
+          this.erro = "";
+        },
+        async treinar(id) {
+          const porque = this.motivoTreino();
+          if (porque) {
+            this.recusa = { nome: this.nomeTreino(id), porque };
+            return;
+          }
           if (this.pedirTroca({ tipo: "treino", id, nome: this.nomeTreino(id) })) return;
           this.avisoTreino = "";
-          return this.accao("/api/treinar", { treino: id });
+          await this.accao("/api/treinar", { treino: id });
+          await this.recusarSeErro(this.nomeTreino(id));
         },
         cancelar() { return this.accao("/api/cancelar"); },
-        lutar(id) {
+        async lutar(id) {
           const oponente = ((this.heroi && this.heroi.oponentes) || []).find((item) => item.id === id);
-          if (this.pedirTroca({ tipo: "luta", id, nome: oponente ? oponente.nome : "" })) return;
-          return this.accao("/api/lutar", { oponente: id });
+          const nome = oponente ? oponente.nome : "Luta";
+          const porque = this.motivoLuta();
+          if (porque) {
+            this.recusa = { nome, porque };
+            return;
+          }
+          if (this.pedirTroca({ tipo: "luta", id, nome })) return;
+          await this.accao("/api/lutar", { oponente: id });
+          await this.recusarSeErro(nome);
         },
-        turno(acao) { return this.accao("/api/turno", { acao }); },
+        async turno(acao) {
+          const nome = acao === "fugir" ? "Fugir" : "Atacar";
+          const porque = this.motivoTurno();
+          if (porque) {
+            this.recusa = { nome, porque };
+            return;
+          }
+          await this.accao("/api/turno", { acao });
+          await this.recusarSeErro(nome);
+        },
         descansar() { return this.accao("/api/descansar"); },
         motivoCompra(item) {
           const h = this.heroi;
           if (!h || !item) return "";
+          if (this.inconsciente()) return "Estás inconsciente. Não podes comprar.";
           const ouro = Number(h.ouro) || 0;
           if (ouro < item.preco) {
             return "Não tens ouro que chegue. Tens " + this.textoInteiro(ouro) + " 💰 e custa " + item.preco + " 💰.";
@@ -794,9 +874,11 @@
         motivoUso(item) {
           const h = this.heroi;
           if (!h || !item) return "";
-          if (item.tipo === "cura" && this.pvAtual() >= h.pv_max) return "Já tens o ❤️ cheio.";
-          if (item.tipo === "stamina" && item.id === "refeicao" && this.staminaAtual() >= h.stamina_max - 0.05 && this.fomeAtual() >= h.fome_max - 0.05) return "Já tens a 🍖 e a ⚡ cheias.";
-          if (item.tipo === "stamina" && item.id !== "refeicao" && this.staminaAtual() >= h.stamina_max - 0.05) return "Já tens a ⚡ cheia.";
+          if (this.inconsciente()) return "Estás inconsciente. Não podes tomar nada.";
+          const stamina = Number(item.stamina) || 0;
+          const fome = Number(item.fome) || 0;
+          if (stamina > 0 && fome <= 0 && this.staminaAtual() >= h.stamina_max - 0.05) return "Já tens a ⚡ cheia.";
+          if (fome > 0 && this.fomeAtual() >= h.fome_max - 0.05) return "Já tens a 🍖 cheia.";
           return "";
         },
         async usar(item) {
@@ -814,13 +896,29 @@
         },
         equipar(item) {
           if (!item) return;
+          if (this.inconsciente()) {
+            this.recusa = { nome: item.nome, porque: "Estás inconsciente. Não podes mudar os itens." };
+            return;
+          }
           return this.accao("/api/equipar", { item: item.id, copia: item.copia || 0, guardar: !!item.equipado });
         },
-        oficio(id) {
+        async oficio(id) {
+          const porque = this.motivoOficio(id);
+          if (porque) {
+            this.popup = "";
+            this.recusa = { nome: this.nomeOficio(id), porque };
+            return;
+          }
           if (this.pedirTroca({ tipo: "profissao", id, nome: this.nomeOficio(id) })) return;
-          return this.accao("/api/profissao", { profissao: id });
+          await this.accao("/api/profissao", { profissao: id });
+          await this.recusarSeErro(this.nomeOficio(id));
         },
-        pararOficio() { return this.accao("/api/parar-profissao"); },
+        async pararOficio() {
+          const emOficio = !!(this.heroi && this.heroi.ocupado_tipo === "profissao");
+          const ok = await this.accao("/api/parar-profissao");
+          if (ok && emOficio && !this.erro) this.mostrarFimOficio();
+          this.popup = "";
+        },
         porTexto(el, texto) {
           if (el.textContent !== texto) el.textContent = texto;
         },
@@ -859,6 +957,17 @@
         emOficio(id) {
           const h = this.heroi;
           return !!h && h.ocupado_tipo === "profissao" && h.ocupado_alvo === id;
+        },
+        motivoOficio(id) {
+          const h = this.heroi;
+          if (!h) return "";
+          if (this.inconsciente()) return "Estás inconsciente. Não podes trabalhar.";
+          if (h.ocupado_tipo === "descanso") return "Estás a descansar. Não podes trabalhar.";
+          if (this.staminaAtual() <= 0) return "Não tens ⚡. Não podes trabalhar.";
+          const lugar = this.lugarAtual();
+          const oficio = lugar && (lugar.oficios || []).find((item) => item.id === id);
+          if (oficio && oficio.porque) return oficio.porque;
+          return "";
         },
         podeOficio() {
           const h = this.heroi;
@@ -921,7 +1030,7 @@
           return linhas;
         },
         colunasStatMercado() {
-          if (this.abaMercado === "consumivel") return [{ id: "pv", simbolo: "❤️" }, { id: "stamina", simbolo: "⚡" }, { id: "fome", simbolo: "🍖" }];
+          if (this.abaMercado === "consumivel") return [{ id: "stamina", simbolo: "⚡" }, { id: "fome", simbolo: "🍖" }];
           if (this.abaMercado === "arma") return [{ id: "forca", simbolo: "💪" }, { id: "destreza", simbolo: "🏃" }];
           if (this.abaMercado === "escudo" || this.abaMercado === "armadura") return [{ id: "destreza", simbolo: "🏃" }, { id: "armadura", simbolo: "🛡️" }];
           return [];
@@ -929,15 +1038,9 @@
         textoStatMercado(item, chave) {
           if (!item) return "—";
           if (item.tipo !== "unico") {
-            if (chave === "pv") return item.tipo === "cura" ? "Enche" : "—";
-            if (chave === "stamina") {
-              if (item.tipo !== "stamina") return "—";
-              if ((item.efeito || "").indexOf("Enche") === 0) return "Enche";
-              const ganho = String(item.efeito || "").match(/\+(\d+)/);
-              return ganho ? ("+" + ganho[1]) : "—";
-            }
-            if (chave === "fome") return item.id === "refeicao" ? "Enche" : "—";
-            return "—";
+            if (item[chave] === null || item[chave] === undefined || item[chave] === "") return "—";
+            const valor = Number(item[chave]) || 0;
+            return (valor > 0 ? "+" : "") + valor;
           }
           const ganhos = item.ganhos || {};
           if (!Object.prototype.hasOwnProperty.call(ganhos, chave)) return "—";
@@ -945,7 +1048,9 @@
           return (valor > 0 ? "+" : "") + valor;
         },
         statMercadoNegativo(item, chave) {
-          const ganhos = (item && item.ganhos) || {};
+          if (!item) return false;
+          if (item.tipo !== "unico") return Number(item[chave]) < 0;
+          const ganhos = item.ganhos || {};
           return Object.prototype.hasOwnProperty.call(ganhos, chave) && Number(ganhos[chave]) < 0;
         },
         descricaoMercado(item) {
@@ -966,13 +1071,14 @@
           const mercado = (this.heroi && this.heroi.mercado) || [];
           const aba = this.abasMercado.find((item) => item.id === this.abaMercado) || this.abasMercado[0];
           const linhas = [];
-          if (aba.id !== "armadura") {
+          if (aba.id !== "armadura" && aba.id !== "consumivel") {
             mercado.filter((item) => aba.grupos.includes(item.grupo)).forEach((item) => {
               linhas.push({ id: item.id, tipo: "", item, fimTipo: true });
             });
             return linhas;
           }
-          for (const tipo of this.tiposMercado) {
+          const tipos = aba.id === "armadura" ? this.tiposMercado : this.tiposConsumivel;
+          for (const tipo of tipos) {
             const itens = mercado.filter((item) => item.grupo === tipo.id);
             itens.forEach((item, i) => {
               linhas.push({ id: item.id, tipo: i === 0 ? tipo.nome : "", item, fimTipo: i === itens.length - 1 });
@@ -1087,6 +1193,32 @@
           const h = this.heroi;
           return Math.round(this.staminaAtual()) + " / " + Math.round(h.stamina_max);
         },
+        motivoTreino() {
+          const h = this.heroi;
+          if (!h) return "";
+          if (this.inconsciente()) return "Estás inconsciente. Não podes treinar.";
+          if (h.ocupado_tipo === "descanso") return "Estás a descansar. Não podes treinar.";
+          if (h.ocupado_tipo === "treino") return "Estás a treinar " + this.nomeTreino(h.ocupado_alvo) + ". Não podes treinar outro.";
+          if (this.staminaAtual() <= 0) return "Não tens ⚡. Não podes treinar.";
+          return "";
+        },
+        motivoLuta() {
+          const h = this.heroi;
+          if (!h) return "";
+          if (this.inconsciente() || this.pvAtual() <= 0) return "Estás inconsciente. Não podes lutar.";
+          if (h.luta) return "Já estás numa luta.";
+          if (h.ocupado_tipo === "descanso") return "Estás a descansar. Não podes lutar.";
+          return "";
+        },
+        motivoTurno() {
+          const h = this.heroi;
+          if (!h || !h.luta) return "";
+          if (this.pvAtual() <= 0) return "Estás inconsciente.";
+          if (h.ocupado_tipo === "descanso") return "Estás a descansar.";
+          const custo = Number(h.turno_stamina) || 0;
+          if (this.staminaAtual() < custo) return "Não tens ⚡ que chegue. Cada turno gasta " + this.textoNumero(custo) + " ⚡.";
+          return "";
+        },
         podeTreinar(custo) {
           const h = this.heroi;
           if (!h || this.staminaAtual() <= 0 || this.inconsciente()) return false;
@@ -1156,8 +1288,10 @@
           const troca = this.troca;
           this.troca = null;
           if (!troca) return;
-          if (troca.de === "profissao") await this.accao("/api/parar-profissao");
-          else if (troca.de === "treino") await this.accao("/api/cancelar");
+          if (troca.de === "profissao") {
+            const ok = await this.accao("/api/parar-profissao");
+            if (ok && !this.erro) this.mostrarFimOficio();
+          } else if (troca.de === "treino") await this.accao("/api/cancelar");
           else await this.accao("/api/sair-luta");
           if (this.erro) return;
           const id = troca.para.id;
@@ -1181,7 +1315,7 @@
       <button type="button" :class="ecra === 'visao' ? 'ativo' : ''" @click="irPara('visao')">Visão geral</button>
       <button type="button" :class="ecra === 'treinos' ? 'ativo' : ''" @click="irPara('treinos')">Treinos</button>
       <button type="button" :class="ecra === 'lutas' ? 'ativo' : ''" @click="irPara('lutas')">Lutas</button>
-      <button type="button" :class="ecra === 'profissoes' ? 'ativo' : ''" @click="popup = ''; sitio = ''; irPara('profissoes')">Profissões</button>
+      <button type="button" :class="ecra === 'profissoes' ? 'ativo' : ''" @click="voltarSitio(); irPara('profissoes')">Profissões</button>
       <button type="button" :class="ecra === 'itens' ? 'ativo' : ''" @click="irPara('itens')">Itens</button>
       <button type="button" :class="ecra === 'mercado' ? 'ativo' : ''" @click="irPara('mercado')">Mercado</button>
     </nav>
@@ -1229,6 +1363,7 @@
           </div>
 
           <p class="aviso" x-show="inconsciente()" x-effect="porTexto($el, 'Estás inconsciente. Faltam ' + textoEspera(faltaInconsciente()) + '. O HP regenera sozinho.')"></p>
+          <p class="fim-treino" x-show="avisoOficio" x-text="avisoOficio"></p>
 
           <div x-show="ecra === 'visao'">
           <section class="cartao">
@@ -1244,7 +1379,10 @@
             <p class="vazio" x-show="!heroi.notas.length">Ainda não há nada.</p>
             <ul class="notas" x-show="heroi.notas.length">
               <template x-for="(nota, i) in heroi.notas" :key="i">
-                <li x-text="nota"></li>
+                <li>
+                  <button type="button" x-show="nota && nota.combate && nota.combate.length" @click="abrirNota(nota)" x-text="textoNota(nota)"></button>
+                  <span x-show="!nota || !nota.combate || !nota.combate.length" x-text="textoNota(nota)"></span>
+                </li>
               </template>
             </ul>
           </section>
@@ -1253,7 +1391,7 @@
           <div x-show="ecra === 'treinos'">
           <section class="cartao">
             <h2 class="sec-titulo">Treinos</h2>
-            <p class="fim-treino" x-show="avisoTreino" x-text="avisoTreino"></p>
+            <p class="fim-treino" x-show="ecra === 'treinos' && avisoTreino" x-text="avisoTreino"></p>
             <template x-for="treino in heroi.treinos" :key="treino.id">
               <div class="treino">
                 <div class="treino-linha">
@@ -1262,7 +1400,7 @@
                     <div class="efeito" x-text="treino.ritmo"></div>
                     <div class="meta" x-show="emTreino(treino.id) && heroi.ocupado_total" x-effect="porTexto($el, textoTempo(falta()) + ' restantes')"></div>
                   </div>
-                  <button type="button" @click="emTreino(treino.id) ? cancelar() : treinar(treino.id)" :disabled="emTreino(treino.id) ? false : !podeTreinar(treino.custo)" x-text="emTreino(treino.id) ? 'Cancelar' : 'Treinar'"></button>
+                  <button type="button" @click="emTreino(treino.id) ? cancelar() : treinar(treino.id)" x-text="emTreino(treino.id) ? 'Cancelar' : 'Treinar'"></button>
                 </div>
                 <div class="barra espera" x-show="heroi.ocupado_tipo === 'treino' && heroi.ocupado_alvo === treino.id && heroi.ocupado_total">
                   <span :style="'width:' + pctEspera() + '%'"></span>
@@ -1283,8 +1421,8 @@
             </div>
             <p class="vazio">Cada turno gasta 5 ⚡.</p>
             <div class="accoes">
-              <button class="lutar" type="button" @click="turno('atacar')" :disabled="!podeAgir()">Atacar</button>
-              <button type="button" @click="turno('fugir')" :disabled="!podeAgir()" x-text="heroi.luta ? ('Fugir · ' + heroi.luta.fuga + '%') : 'Fugir'"></button>
+              <button class="lutar" type="button" @click="turno('atacar')">Atacar</button>
+              <button type="button" @click="turno('fugir')" x-text="heroi.luta ? ('Fugir · ' + heroi.luta.fuga + '%') : 'Fugir'"></button>
             </div>
           </section>
 
@@ -1297,15 +1435,15 @@
                     <div class="nome-treino" x-text="oponente.nome"></div>
                     <div class="efeito" x-text="oponente.forca + ' 💪 · ' + oponente.destreza + ' 🏃 · ' + oponente.hp + ' ❤️ · acerto ' + oponente.acerto + '% · +' + oponente.progresso + ' 💪 🏃 ❤️'"></div>
                   </div>
-                  <button type="button" @click="lutar(oponente.id)" :disabled="!podeEnfrentar()">Enfrentar</button>
+                  <button type="button" @click="lutar(oponente.id)">Enfrentar</button>
                 </div>
               </div>
             </template>
             <button type="button" class="largo" @click="descansar()" :disabled="!heroi.pode_descansar" x-text="textoDescanso()"></button>
           </section>
 
-          <section class="cartao" x-show="heroi.combate.length">
-            <h2 class="sec-titulo" x-text="heroi.luta ? 'Turno' : 'Última luta'"></h2>
+          <section class="cartao" x-show="heroi.luta && heroi.combate.length">
+            <h2 class="sec-titulo">Turno</h2>
             <template x-for="(linha, i) in heroi.combate" :key="i">
               <p class="linha" :class="linha.tipo" x-text="linha.texto"></p>
             </template>
@@ -1315,7 +1453,6 @@
           <div x-show="ecra === 'profissoes'">
           <section class="cartao" x-show="!sitio">
             <h2 class="sec-titulo">Profissões</h2>
-            <p class="fim-treino" x-show="avisoOficio" x-text="avisoOficio"></p>
             <div class="grelha">
               <template x-for="lugar in heroi.sitios || []" :key="lugar.id">
                 <button type="button" class="quadrado" :class="oficioDoLugar(lugar) && 'ativo'" @click="sitio = lugar.id">
@@ -1328,9 +1465,8 @@
           <section class="cartao" x-show="sitio">
             <div class="treino-linha">
               <h2 class="sec-titulo" x-text="lugarAtual() ? lugarAtual().nome : ''"></h2>
-              <button type="button" @click="popup = ''; sitio = ''">Voltar</button>
+              <button type="button" @click="voltarSitio()">Voltar</button>
             </div>
-            <p class="fim-treino" x-show="avisoOficio" x-text="avisoOficio"></p>
             <div class="tabela-wrap">
               <table class="tabela-oficios">
                 <thead>
@@ -1383,8 +1519,8 @@
                 </template>
               </p>
               <p class="porque" x-show="oficioAberto().porque" x-text="oficioAberto().porque"></p>
-              <button type="button" class="largo" x-show="oficioAberto().porque === '' && !emOficio(oficioAberto().id)" @click="oficio(oficioAberto().id); popup = ''" :disabled="!podeOficio()">Trabalhar</button>
-              <button type="button" class="largo" x-show="emOficio(oficioAberto().id)" @click="pararOficio(); popup = ''">Cancelar</button>
+              <button type="button" class="largo" x-show="oficioAberto().porque === '' && !emOficio(oficioAberto().id)" @click="oficio(oficioAberto().id); popup = ''">Trabalhar</button>
+              <button type="button" class="largo" x-show="emOficio(oficioAberto().id)" @click="pararOficio()">Cancelar</button>
             </div>
           </div>
           </template>
@@ -1478,7 +1614,7 @@
             <table class="tabela-mercado">
               <thead>
                 <tr>
-                  <th x-show="abaMercado === 'armadura'">Zona</th>
+                  <th x-show="abaMercado === 'armadura' || abaMercado === 'consumivel'" x-text="abaMercado === 'armadura' ? 'Zona' : 'Tipo'"></th>
                   <th class="tens">Tens</th>
                   <th>Item</th>
                   <template x-for="stat in colunasStatMercado()" :key="stat.id">
@@ -1491,7 +1627,7 @@
               <tbody>
                 <template x-for="linha in linhasMercado()" :key="linha.id">
                   <tr :class="!linha.fimTipo && 'mesmo-tipo'">
-                    <td class="tipo-item" x-show="abaMercado === 'armadura'" x-text="linha.tipo"></td>
+                    <td class="tipo-item" x-show="abaMercado === 'armadura' || abaMercado === 'consumivel'" x-text="linha.tipo"></td>
                     <td class="tens" x-text="textoTens(linha.item)"></td>
                     <td>
                       <span x-text="linha.item.nome"></span>
@@ -1513,6 +1649,34 @@
             </table>
             </div>
           </section>
+          <template x-if="fimLuta">
+          <div class="popup-fundo" style="display: flex" @click.self="fimLuta = null" @keydown.escape.window="fimLuta = null">
+            <div class="popup" role="dialog" aria-modal="true">
+              <div class="treino-linha">
+                <h2 class="sec-titulo">Luta</h2>
+                <button type="button" @click="fimLuta = null">Fechar</button>
+              </div>
+              <template x-for="(linha, i) in fimLuta" :key="i">
+                <p class="linha" :class="linha.tipo" x-text="linha.texto"></p>
+              </template>
+            </div>
+          </div>
+          </template>
+
+          <template x-if="logAberto">
+          <div class="popup-fundo" style="display: flex" @click.self="logAberto = null" @keydown.escape.window="logAberto = null">
+            <div class="popup" role="dialog" aria-modal="true">
+              <div class="treino-linha">
+                <h2 class="sec-titulo">Luta</h2>
+                <button type="button" @click="logAberto = null">Fechar</button>
+              </div>
+              <template x-for="(linha, i) in logAberto" :key="i">
+                <p class="linha" :class="linha.tipo" x-text="linha.texto"></p>
+              </template>
+            </div>
+          </div>
+          </template>
+
           <template x-if="statAberto && explicacoes[statAberto]">
           <div class="popup-fundo" style="display: flex" @click.self="statAberto = ''" @keydown.escape.window="statAberto = ''">
             <div class="popup" role="dialog" aria-modal="true">

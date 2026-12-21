@@ -8,6 +8,7 @@ O equilíbrio está nas constantes abaixo.
 """
 
 import json
+import math
 import os
 import random
 import re
@@ -15,7 +16,7 @@ import sqlite3
 import threading
 import time
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, make_response, render_template, request
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE, "herogame.db")
@@ -105,40 +106,66 @@ TREINOS_POR_ID = {treino["id"]: treino for treino in TREINOS}
 # O equipamento e os consumíveis ficam no inventário.
 # Vender devolve metade do preço. Se estiver equipada, o bónus sai.
 # Os consumíveis não se vendem: tomam-se quando quiseres.
+# Nos consumíveis, stamina e fome só entram quando o alimento mexe nessa barra.
 MERCADO = (
     {
-        "id": "pocao",
-        "nome": "Poção",
-        "compra": "a Poção",
-        "efeito": "Enche ❤️",
-        "preco": 8,
-        "tipo": "cura",
+        "id": "agua",
+        "nome": "Água",
+        "compra": "a Água",
+        "efeito": "+5 ⚡",
+        "preco": 1,
+        "tipo": "comida",
+        "grupo": "alimentacao",
+        "stamina": 5,
     },
     {
-        "id": "cantil",
-        "nome": "Cantil",
-        "compra": "o Cantil",
-        "efeito": "+40 ⚡",
-        "preco": 8,
-        "tipo": "stamina",
-        "quantidade": 40,
+        "id": "farinha",
+        "nome": "Farinha",
+        "compra": "a Farinha",
+        "efeito": "-1 ⚡ +2 🍖",
+        "preco": 1,
+        "tipo": "comida",
+        "grupo": "alimentacao",
+        "stamina": -1,
+        "fome": 2,
     },
     {
-        "id": "refeicao",
-        "nome": "Refeição",
-        "compra": "a Refeição",
-        "efeito": "Enche 🍖 e ⚡",
-        "preco": 16,
-        "tipo": "stamina",
-        "quantidade": 10000,
-        "fome": True,
+        "id": "pao",
+        "nome": "Pão",
+        "compra": "o Pão",
+        "efeito": "+10 🍖",
+        "preco": 4,
+        "tipo": "comida",
+        "grupo": "alimentacao",
+        "fome": 10,
+    },
+    {
+        "id": "carne_crua",
+        "nome": "Carne crua",
+        "compra": "a Carne crua",
+        "efeito": "-5 ⚡ +15 🍖",
+        "preco": 10,
+        "tipo": "comida",
+        "grupo": "alimentacao",
+        "stamina": -5,
+        "fome": 15,
+    },
+    {
+        "id": "carne_assada",
+        "nome": "Carne assada",
+        "compra": "a Carne assada",
+        "efeito": "+20 🍖",
+        "preco": 30,
+        "tipo": "comida",
+        "grupo": "alimentacao",
+        "fome": 20,
     },
     {
         "id": "faca",
         "nome": "Faca",
         "compra": "a Faca",
         "efeito": "+4 💪 -1 🏃",
-        "preco": 5,
+        "preco": 25,
         "tipo": "unico",
         "slot": "arma",
         "slot_nome": "Arma",
@@ -149,7 +176,7 @@ MERCADO = (
         "nome": "Lança",
         "compra": "a Lança",
         "efeito": "+20 💪 -5 🏃 · duas mãos",
-        "preco": 15,
+        "preco": 75,
         "tipo": "unico",
         "slot": "arma",
         "slot_nome": "Arma",
@@ -161,7 +188,7 @@ MERCADO = (
         "nome": "Arco",
         "compra": "o Arco",
         "efeito": "+10 💪 · duas mãos",
-        "preco": 35,
+        "preco": 175,
         "tipo": "unico",
         "slot": "arma",
         "slot_nome": "Arma",
@@ -173,7 +200,7 @@ MERCADO = (
         "nome": "Adaga",
         "compra": "a Adaga",
         "efeito": "+12 💪 -2 🏃",
-        "preco": 30,
+        "preco": 150,
         "tipo": "unico",
         "slot": "arma",
         "slot_nome": "Arma",
@@ -184,7 +211,7 @@ MERCADO = (
         "nome": "Machado",
         "compra": "o Machado",
         "efeito": "+35 💪 -15 🏃 · duas mãos",
-        "preco": 60,
+        "preco": 300,
         "tipo": "unico",
         "slot": "arma",
         "slot_nome": "Arma",
@@ -196,7 +223,7 @@ MERCADO = (
         "nome": "Mangual",
         "compra": "o Mangual",
         "efeito": "+30 💪 -15 🏃",
-        "preco": 90,
+        "preco": 450,
         "tipo": "unico",
         "slot": "arma",
         "slot_nome": "Arma",
@@ -207,7 +234,7 @@ MERCADO = (
         "nome": "Besta",
         "compra": "a Besta",
         "efeito": "+15 💪 · duas mãos",
-        "preco": 100,
+        "preco": 500,
         "tipo": "unico",
         "slot": "arma",
         "slot_nome": "Arma",
@@ -219,7 +246,7 @@ MERCADO = (
         "nome": "Maça",
         "compra": "a Maça",
         "efeito": "+28 💪 -8 🏃",
-        "preco": 120,
+        "preco": 600,
         "tipo": "unico",
         "slot": "arma",
         "slot_nome": "Arma",
@@ -230,7 +257,7 @@ MERCADO = (
         "nome": "Martelo de Guerra",
         "compra": "o Martelo de Guerra",
         "efeito": "+30 💪 -8 🏃",
-        "preco": 140,
+        "preco": 700,
         "tipo": "unico",
         "slot": "arma",
         "slot_nome": "Arma",
@@ -241,7 +268,7 @@ MERCADO = (
         "nome": "Alabarda",
         "compra": "a Alabarda",
         "efeito": "+35 💪 -12 🏃 · duas mãos",
-        "preco": 180,
+        "preco": 900,
         "tipo": "unico",
         "slot": "arma",
         "slot_nome": "Arma",
@@ -253,7 +280,7 @@ MERCADO = (
         "nome": "Espada",
         "compra": "a Espada",
         "efeito": "+25 💪 -4 🏃",
-        "preco": 220,
+        "preco": 1100,
         "tipo": "unico",
         "slot": "arma",
         "slot_nome": "Arma",
@@ -264,7 +291,7 @@ MERCADO = (
         "nome": "Montante",
         "compra": "o Montante",
         "efeito": "+40 💪 -15 🏃 · duas mãos",
-        "preco": 500,
+        "preco": 2500,
         "tipo": "unico",
         "slot": "arma",
         "slot_nome": "Arma",
@@ -276,7 +303,7 @@ MERCADO = (
         "nome": "Broquel",
         "compra": "o Broquel",
         "efeito": "-1 🏃 +6 🛡️",
-        "preco": 10,
+        "preco": 50,
         "tipo": "unico",
         "slot": "escudo",
         "slot_nome": "Escudo",
@@ -287,7 +314,7 @@ MERCADO = (
         "nome": "Escudo redondo",
         "compra": "o Escudo redondo",
         "efeito": "-2 🏃 +12 🛡️",
-        "preco": 25,
+        "preco": 125,
         "tipo": "unico",
         "slot": "escudo",
         "slot_nome": "Escudo",
@@ -298,7 +325,7 @@ MERCADO = (
         "nome": "Escudo de cavaleiro",
         "compra": "o Escudo de cavaleiro",
         "efeito": "-4 🏃 +20 🛡️",
-        "preco": 60,
+        "preco": 300,
         "tipo": "unico",
         "slot": "escudo",
         "slot_nome": "Escudo",
@@ -309,7 +336,7 @@ MERCADO = (
         "nome": "Escudo de torre",
         "compra": "o Escudo de torre",
         "efeito": "-10 🏃 +35 🛡️",
-        "preco": 120,
+        "preco": 600,
         "tipo": "unico",
         "slot": "escudo",
         "slot_nome": "Escudo",
@@ -320,7 +347,7 @@ MERCADO = (
         "nome": "Couro",
         "compra": "o Couro",
         "efeito": "-2 🏃 +5 🛡️",
-        "preco": 50,
+        "preco": 250,
         "tipo": "unico",
         "slot": "corpo",
         "slot_nome": "Tronco",
@@ -331,7 +358,7 @@ MERCADO = (
         "nome": "Cota de malha",
         "compra": "a Cota de malha",
         "efeito": "-5 🏃 +15 🛡️",
-        "preco": 150,
+        "preco": 750,
         "tipo": "unico",
         "slot": "corpo",
         "slot_nome": "Tronco",
@@ -342,7 +369,7 @@ MERCADO = (
         "nome": "Brigantina",
         "compra": "a Brigantina",
         "efeito": "-8 🏃 +20 🛡️",
-        "preco": 220,
+        "preco": 1100,
         "tipo": "unico",
         "slot": "corpo",
         "slot_nome": "Tronco",
@@ -353,7 +380,7 @@ MERCADO = (
         "nome": "Peitoral",
         "compra": "o Peitoral",
         "efeito": "-12 🏃 +30 🛡️",
-        "preco": 500,
+        "preco": 2500,
         "tipo": "unico",
         "slot": "corpo",
         "slot_nome": "Tronco",
@@ -364,7 +391,7 @@ MERCADO = (
         "nome": "Armadura de placas",
         "compra": "a Armadura de placas",
         "efeito": "-15 🏃 +40 🛡️",
-        "preco": 800,
+        "preco": 4000,
         "tipo": "unico",
         "slot": "tudo",
         "slot_nome": "Tudo",
@@ -376,7 +403,7 @@ MERCADO = (
         "nome": "Coifa de malha",
         "compra": "a Coifa de malha",
         "efeito": "-1 🏃 +4 🛡️",
-        "preco": 50,
+        "preco": 250,
         "tipo": "unico",
         "slot": "cabeca",
         "slot_nome": "Cabeça",
@@ -387,7 +414,7 @@ MERCADO = (
         "nome": "Capacete de ferro",
         "compra": "o Capacete de ferro",
         "efeito": "-3 🏃 +8 🛡️",
-        "preco": 90,
+        "preco": 450,
         "tipo": "unico",
         "slot": "cabeca",
         "slot_nome": "Cabeça",
@@ -398,7 +425,7 @@ MERCADO = (
         "nome": "Elmo",
         "compra": "o Elmo",
         "efeito": "-4 🏃 +10 🛡️",
-        "preco": 120,
+        "preco": 600,
         "tipo": "unico",
         "slot": "cabeca",
         "slot_nome": "Cabeça",
@@ -409,7 +436,7 @@ MERCADO = (
         "nome": "Couro",
         "compra": "o Couro das calças",
         "efeito": "-1 🏃 +4 🛡️",
-        "preco": 35,
+        "preco": 175,
         "tipo": "unico",
         "slot": "calcas",
         "slot_nome": "Calças",
@@ -420,7 +447,7 @@ MERCADO = (
         "nome": "Chausses de malha",
         "compra": "as Chausses de malha",
         "efeito": "-3 🏃 +10 🛡️",
-        "preco": 110,
+        "preco": 550,
         "tipo": "unico",
         "slot": "calcas",
         "slot_nome": "Calças",
@@ -431,7 +458,7 @@ MERCADO = (
         "nome": "Grevas",
         "compra": "as Grevas",
         "efeito": "-6 🏃 +18 🛡️",
-        "preco": 280,
+        "preco": 1400,
         "tipo": "unico",
         "slot": "calcas",
         "slot_nome": "Calças",
@@ -442,7 +469,7 @@ MERCADO = (
         "nome": "Couro",
         "compra": "o Couro das botas",
         "efeito": "-1 🏃 +3 🛡️",
-        "preco": 25,
+        "preco": 125,
         "tipo": "unico",
         "slot": "pes",
         "slot_nome": "Botas",
@@ -453,7 +480,7 @@ MERCADO = (
         "nome": "Biqueira de ferro",
         "compra": "a Biqueira de ferro",
         "efeito": "-2 🏃 +6 🛡️",
-        "preco": 60,
+        "preco": 300,
         "tipo": "unico",
         "slot": "pes",
         "slot_nome": "Botas",
@@ -464,7 +491,7 @@ MERCADO = (
         "nome": "Sollerets",
         "compra": "os Sollerets",
         "efeito": "-4 🏃 +12 🛡️",
-        "preco": 160,
+        "preco": 800,
         "tipo": "unico",
         "slot": "pes",
         "slot_nome": "Botas",
@@ -475,7 +502,7 @@ MERCADO = (
         "nome": "Couro",
         "compra": "o Couro das luvas",
         "efeito": "+2 🛡️",
-        "preco": 15,
+        "preco": 75,
         "tipo": "unico",
         "slot": "maos",
         "slot_nome": "Luvas",
@@ -486,7 +513,7 @@ MERCADO = (
         "nome": "Malha",
         "compra": "a Malha das luvas",
         "efeito": "-1 🏃 +5 🛡️",
-        "preco": 45,
+        "preco": 225,
         "tipo": "unico",
         "slot": "maos",
         "slot_nome": "Luvas",
@@ -497,7 +524,7 @@ MERCADO = (
         "nome": "Aço",
         "compra": "o Aço das luvas",
         "efeito": "-3 🏃 +10 🛡️",
-        "preco": 130,
+        "preco": 650,
         "tipo": "unico",
         "slot": "maos",
         "slot_nome": "Luvas",
@@ -532,6 +559,12 @@ PRECO_ANTIGO = {
     "cinto": 40,
     "amuleto": 28,
 }
+# Consumíveis que saíram do mercado. Quem ainda os tiver recebe metade do preço.
+PRECO_CONSUMIVEL_ANTIGO = {
+    "pocao": 8,
+    "cantil": 8,
+    "refeicao": 16,
+}
 MERCADO_POR_ID = {item["id"]: item for item in MERCADO}
 
 # HP regenera sozinho: 1 ponto a cada 10 segundos, mesmo parado.
@@ -539,18 +572,24 @@ HP_POR_SEGUNDO = 0.1
 
 # Cada sítio junta ofícios diferentes. Correm até a stamina acabar.
 # `gasto` é stamina por segundo.
-# Numa hora, a 100%, ganhas 30% dos stats recomendados e o dobro da soma deles em ouro.
+# Numa hora, a 100%, ganhas 30% dos stats recomendados e ouro = soma recomendada × 4 × (⚡/s / 0.3)^0.5.
 # Para começar, cada stat tem de chegar a 25% do recomendado.
 GANHO_STAT_OFICIO = 0.3
-GANHO_OURO_OFICIO = 2.0
+GANHO_OURO_OFICIO = 4.0
+OURO_OFICIO_STAMINA_BASE = 0.3
 # A 100%, cada segundo de trabalho dá 1 XP nesse ofício. A eficiência também corta a XP.
 XP_OFICIO_POR_SEGUNDO = 1.0
+# Gorjetas do empregado de mesa: extra aleatório, cresce em log com a XP desse ofício.
+# Com 100 de XP, o valor esperado ≈ o ouro normal do turno (p.ex. ~19 💰 por 100 ⚡ a 100%).
+EMPREGADO_GORJETA_XP_REF = 100.0
+EMPREGADO_GORJETA_SORTE_MIN = 0.65
+EMPREGADO_GORJETA_SORTE_MAX = 1.35
 SITIOS = (
     {
         "id": "taberna",
         "nome": "Taberna",
         "oficios": (
-            {"id": "empregado", "nome": "Empregado de mesa", "bonus": "dinheiro", "gasto": 0.1, "recomendado": {"destreza": 20, "inteligencia": 10}},
+            {"id": "empregado", "nome": "Empregado de mesa", "bonus": "gorjetas", "gasto": 0.1, "recomendado": {"destreza": 20, "inteligencia": 10}},
             {"id": "assador", "nome": "Assador", "bonus": "carne assada", "gasto": 0.25, "recomendado": {"forca": 40, "destreza": 20, "constituicao": 20}},
             {"id": "cozinheiro", "nome": "Cozinheiro", "bonus": "comida", "gasto": 0.25, "recomendado": {"destreza": 60, "inteligencia": 30, "constituicao": 30}},
             {"id": "taberneiro", "nome": "Taberneiro", "bonus": "renda passiva", "gasto": 0.2, "recomendado": {"inteligencia": 100}},
@@ -596,7 +635,7 @@ SITIOS = (
             {"id": "lanceiro", "nome": "Lanceiro", "bonus": "armas longas", "gasto": 0.3, "recomendado": {"forca": 150, "destreza": 150, "constituicao": 150}},
             {"id": "arqueiro", "nome": "Arqueiro", "bonus": "arco", "gasto": 0.2, "recomendado": {"forca": 200, "destreza": 200, "inteligencia": 100}},
             {"id": "espadachim", "nome": "Espadachim", "bonus": "espadas", "gasto": 0.3, "recomendado": {"forca": 200, "destreza": 150, "constituicao": 200}},
-            {"id": "cavaleiro", "nome": "Cavaleiro", "bonus": "cavalo", "gasto": 0.25, "recomendado": {"forca": 200, "destreza": 150, "inteligencia": 100, "constituicao": 150}},
+            {"id": "cavaleiro", "nome": "Cavaleiro", "bonus": "cavalo", "gasto": 0.4, "recomendado": {"forca": 200, "destreza": 150, "inteligencia": 100, "constituicao": 150}},
         ),
     },
     {
@@ -941,13 +980,27 @@ def simbolo_stat(chave, valor):
     return {"stat": chave, "simbolo": SIMBOLOS[chave], "valor": texto_numero(valor)}
 
 
+def fator_ouro_oficio(profissao):
+    """A 0.3 ⚡/s o fator é 1. Mais gasto dá mais ouro, mas só ~√."""
+    gasto = float(profissao["gasto"])
+    if gasto <= 0:
+        return 0.0
+    return (gasto / OURO_OFICIO_STAMINA_BASE) ** 0.5
+
+
 def ritmo_oficio(heroi, profissao):
     """Ganhos e stamina, já com a eficiência, todos por segundo."""
     ritmo = eficiencia(heroi, profissao)
     partes = [{
         "sinal": "+",
         "simbolo": SIMBOLOS["ouro"],
-        "valor": texto_ritmo(sum(float(valor) for valor in profissao["recomendado"].values()) * GANHO_OURO_OFICIO * ritmo / 3600.0),
+        "valor": texto_ritmo(
+            sum(float(valor) for valor in profissao["recomendado"].values())
+            * GANHO_OURO_OFICIO
+            * ritmo
+            * fator_ouro_oficio(profissao)
+            / 3600.0
+        ),
     }]
     for chave in ORDEM_STATS:
         recomendado = profissao["recomendado"].get(chave)
@@ -1008,7 +1061,13 @@ def ganhos_da_profissao(heroi, profissao, agora=None):
         chave: float(valor) * GANHO_STAT_OFICIO * ritmo * horas
         for chave, valor in profissao["recomendado"].items()
     }
-    ganhos["ouro"] = sum(float(valor) for valor in profissao["recomendado"].values()) * GANHO_OURO_OFICIO * ritmo * horas
+    ganhos["ouro"] = (
+        sum(float(valor) for valor in profissao["recomendado"].values())
+        * GANHO_OURO_OFICIO
+        * ritmo
+        * fator_ouro_oficio(profissao)
+        * horas
+    )
     return ganhos
 
 
@@ -1035,6 +1094,24 @@ def somar_xp_oficio(heroi, oficio_id, ganho):
     heroi["oficios_xp"] = mapa
 
 
+def gorjetas_empregado(heroi, ouro_trabalho, xp=None):
+    """Extra aleatório do empregado de mesa. Escala em log com a XP desse ofício."""
+    ouro_trabalho = float(ouro_trabalho or 0)
+    if ouro_trabalho <= 0:
+        return 0.0
+    if xp is None:
+        xp = xp_do_oficio(heroi, "empregado")
+    xp = float(xp or 0)
+    if xp <= 0:
+        return 0.0
+    fator_xp = math.log1p(xp) / math.log1p(EMPREGADO_GORJETA_XP_REF)
+    if fator_xp <= 0:
+        return 0.0
+    esperado = ouro_trabalho * fator_xp
+    sorte = random.uniform(EMPREGADO_GORJETA_SORTE_MIN, EMPREGADO_GORJETA_SORTE_MAX)
+    return round(esperado * sorte, 3)
+
+
 def fechar_profissao(heroi, fim, verbo):
     profissao = PROFISSOES_POR_ID.get(heroi["ocupado_alvo"])
     nome = profissao["nome"] if profissao else "ofício"
@@ -1042,10 +1119,17 @@ def fechar_profissao(heroi, fim, verbo):
     segundos = max(0.0, float(fim) - inicio)
     parciais = {}
     ganho_xp = 0.0
+    gorjetas = 0.0
     if profissao:
         parciais = ganhos_da_profissao(heroi, profissao, fim)
         aplicar_ganhos(heroi, parciais)
         ganho_xp = XP_OFICIO_POR_SEGUNDO * eficiencia(heroi, profissao) * segundos
+        if profissao["id"] == "empregado":
+            xp_antes = xp_do_oficio(heroi, "empregado")
+            xp_gorjetas = xp_antes + min(ganho_xp, EMPREGADO_GORJETA_XP_REF)
+            gorjetas = gorjetas_empregado(heroi, parciais.get("ouro") or 0, xp_gorjetas)
+            if gorjetas > 0:
+                aplicar_ganhos(heroi, {"ouro": gorjetas})
         somar_xp_oficio(heroi, profissao["id"], ganho_xp)
     heroi["ocupado_tipo"] = ""
     heroi["ocupado_alvo"] = ""
@@ -1056,6 +1140,8 @@ def fechar_profissao(heroi, fim, verbo):
     descricao = descrever_ganhos(parciais)
     if descricao:
         nota = f"{nota} {descricao}."
+    if gorjetas > 0:
+        nota = f"{nota} +{texto_numero(gorjetas)} 💰 de gorjetas."
     if texto_numero(ganho_xp) != "0":
         nota = f"{nota} +{texto_numero(ganho_xp)} XP."
     heroi["notas"].append(com_stamina_gasta(nota, heroi))
@@ -1297,7 +1383,9 @@ def acrescentar_combate(heroi, registo):
 
 def fechar_luta(heroi, registo, notas):
     acrescentar_combate(heroi, registo)
-    heroi["notas"].extend(notas)
+    log = list(heroi.get("combate") or [])
+    for nota in notas:
+        heroi["notas"].append({"texto": nota, "combate": log})
     heroi["notas"] = heroi["notas"][-20:]
     heroi["luta"] = None
 
@@ -1348,7 +1436,7 @@ def iniciar_luta(heroi, oponente):
 
 def gastar_turno(heroi):
     if heroi["stamina"] < TURNO_STAMINA:
-        return "Não tens stamina que chegue."
+        return "Não tens ⚡ que chegue. Cada turno gasta 5 ⚡."
     heroi["stamina"] = round(heroi["stamina"] - TURNO_STAMINA, 3)
     luta = heroi.get("luta")
     if luta is not None:
@@ -1640,6 +1728,8 @@ def inventario_publico(heroi):
             "quantidade": quantidade_item(heroi, item_id),
             "consumivel": True,
             "tipo": item["tipo"],
+            "stamina": item["stamina"] if "stamina" in item else None,
+            "fome": item["fome"] if "fome" in item else None,
         })
     return lista
 
@@ -1733,8 +1823,10 @@ def estado_publico(heroi):
                 "quantidade": quantidade_item(heroi, item["id"]),
                 "pode": pode_comprar(heroi, item),
                 "tipo": item["tipo"],
-                "grupo": "consumivel" if item["tipo"] != "unico" else item["slot"],
+                "grupo": item.get("grupo") or item["slot"],
                 "ganhos": dict(item.get("ganhos") or {}),
+                "stamina": item["stamina"] if "stamina" in item else None,
+                "fome": item["fome"] if "fome" in item else None,
             }
             for item in MERCADO
         ],
@@ -1991,12 +2083,36 @@ def migrar_catalogo(heroi):
     heroi["modelo"] = 3
 
 
+def migrar_consumiveis(heroi):
+    """Tira os consumíveis antigos e devolve metade do preço."""
+    if int(heroi.get("modelo") or 2) >= 4:
+        return
+    restantes = []
+    total = 0
+    saiu = 0
+    for item_id in heroi.get("itens") or []:
+        if item_id in PRECO_CONSUMIVEL_ANTIGO:
+            total += PRECO_CONSUMIVEL_ANTIGO[item_id] // 2
+            saiu += 1
+        else:
+            restantes.append(item_id)
+    heroi["itens"] = restantes
+    if saiu:
+        definir_ouro(heroi, ouro_total(heroi) + total)
+        heroi["notas"].append(
+            "Os consumíveis mudaram. Recebeste " + texto_numero(total) + " 💰 pelos que saíram."
+        )
+        heroi["notas"] = heroi["notas"][-20:]
+    heroi["modelo"] = 4
+
+
 def carregar(conn):
     heroi = ler_heroi(conn)
     if heroi is None:
         return None
     normalizar_equipados(heroi)
     migrar_catalogo(heroi)
+    migrar_consumiveis(heroi)
     agora = time.time()
     if heroi["ocupado_tipo"] == "profissao":
         profissao = PROFISSOES_POR_ID.get(heroi["ocupado_alvo"])
@@ -2054,44 +2170,47 @@ def comprar_item(heroi, item):
     return ""
 
 
+def texto_efeito_consumo(stamina, fome):
+    partes = []
+    if abs(stamina) >= 0.05:
+        partes.append(("+" if stamina > 0 else "") + texto_numero(stamina) + " ⚡")
+    if abs(fome) >= 0.05:
+        partes.append(("+" if fome > 0 else "") + texto_numero(fome) + " 🍖")
+    return " ".join(partes)
+
+
 def usar_item(heroi, item):
     """Toma um consumível do inventário. Devolve uma mensagem de erro, ou vazio."""
     if item.get("tipo") == "unico":
         return "Isso não se toma."
     if quantidade_item(heroi, item["id"]) <= 0:
         return "Não tens isso."
-    if item["tipo"] == "cura":
-        maximo = pv_maximo(heroi["constituicao"])
-        if heroi["pv"] >= maximo:
-            return "Já tens o ❤️ cheio."
-        ganho_pv = maximo - float(heroi["pv"])
-        heroi["pv"] = maximo
-        cobrar_recuperacao(heroi, ganho_pv)
-        nota = f"Tomaste {item['compra']}. Ficas com {texto_numero(heroi['pv'])}/{texto_numero(maximo)} ❤️."
-    elif item["tipo"] == "stamina":
-        teto = float(heroi.get("stamina_max") or STAMINA_MAX)
-        fome_cheia = float(heroi.get("fome") or 0) >= FOME_MAX - 0.05
-        stamina_cheia = heroi["stamina"] >= teto - 0.05
-        if item.get("fome"):
-            if stamina_cheia and fome_cheia:
-                return "Já tens a 🍖 e a ⚡ cheias."
-        elif stamina_cheia:
-            return "Já tens a ⚡ cheia."
-        antes = heroi["stamina"]
-        heroi["stamina"] = min(teto, heroi["stamina"] + item["quantidade"])
-        ganho = round(heroi["stamina"] - antes, 3)
-        cobrar_recuperacao(heroi, ganho)
-        if item.get("fome"):
-            heroi["fome"] = FOME_MAX
-            heroi["fome_em"] = time.time()
-            nota = f"Tomaste {item['compra']}. Ficas com a 🍖 cheia"
-            if ganho > 0:
-                nota += f" e +{texto_numero(ganho)} ⚡"
-            nota += "."
-        else:
-            nota = f"Tomaste {item['compra']}. +{texto_numero(ganho)} ⚡."
-    else:
+    if item.get("tipo") != "comida":
         return "Isso não se toma."
+    ganho_stamina = float(item.get("stamina") or 0)
+    ganho_fome = float(item.get("fome") or 0)
+    teto = float(heroi.get("stamina_max") or STAMINA_MAX)
+    stamina_cheia = float(heroi["stamina"]) >= teto - 0.05
+    fome_cheia = float(heroi.get("fome") or 0) >= FOME_MAX - 0.05
+    if ganho_stamina > 0 and ganho_fome <= 0 and stamina_cheia:
+        return "Já tens a ⚡ cheia."
+    if ganho_fome > 0 and fome_cheia:
+        return "Já tens a 🍖 cheia."
+    antes = float(heroi["stamina"])
+    heroi["stamina"] = min(teto, max(0.0, antes + ganho_stamina))
+    mudanca_stamina = round(heroi["stamina"] - antes, 3)
+    if mudanca_stamina > 0:
+        cobrar_recuperacao(heroi, mudanca_stamina)
+    mudanca_fome = 0.0
+    if ganho_fome:
+        antes_fome = float(heroi.get("fome") or 0)
+        heroi["fome"] = round(min(FOME_MAX, max(0.0, antes_fome + ganho_fome)), 3)
+        heroi["fome_em"] = time.time()
+        mudanca_fome = round(heroi["fome"] - antes_fome, 3)
+    efeito = texto_efeito_consumo(mudanca_stamina, mudanca_fome)
+    nota = f"Tomaste {item['compra']}."
+    if efeito:
+        nota = f"{nota} {efeito}."
     heroi["itens"].remove(item["id"])
     heroi["notas"].append(nota)
     heroi["notas"] = heroi["notas"][-20:]
@@ -2196,7 +2315,9 @@ def com_heroi(fn):
 
 @app.get("/")
 def index():
-    return render_template("index.html")
+    resposta = make_response(render_template("index.html"))
+    resposta.headers["Cache-Control"] = "no-store"
+    return resposta
 
 
 @app.get("/api/estado")
@@ -2220,7 +2341,7 @@ def criar():
                 id, nome, nivel, xp, forca, destreza, constituicao, inteligencia, pv, ouro,
                 ocupado_ate, ocupado_total, ocupado_tipo, ocupado_alvo, combate, notas,
                 stamina, stamina_em, stamina_max, modelo
-            ) VALUES (1, ?, 1, 0, ?, ?, ?, ?, ?, ?, 0, 0, '', '', '[]', '[]', ?, ?, ?, 3)
+            ) VALUES (1, ?, 1, 0, ?, ?, ?, ?, ?, ?, 0, 0, '', '', '[]', '[]', ?, ?, ?, 4)
             """,
             (
                 nome, DANO_INICIAL, ATRIBUTO_INICIAL, ATRIBUTO_INICIAL, ATRIBUTO_INICIAL, pv, OURO_INICIAL,
@@ -2242,9 +2363,9 @@ def api_profissao():
         if heroi.get("luta"):
             return responder(heroi, "Estás numa luta.", 400)
         if inconsciente(heroi):
-            return responder(heroi, "Estás inconsciente.", 400)
+            return responder(heroi, "Estás inconsciente. Não podes trabalhar.", 400)
         if heroi["stamina"] <= 0:
-            return responder(heroi, "Não tens stamina.", 400)
+            return responder(heroi, "Não tens ⚡. Não podes trabalhar.", 400)
         dados = request.get_json(silent=True) or {}
         profissao = PROFISSOES_POR_ID.get(dados.get("profissao"))
         if profissao is None:
@@ -2288,13 +2409,13 @@ def treinar():
         if heroi.get("luta"):
             return responder(heroi, "Estás numa luta.", 400)
         if inconsciente(heroi):
-            return responder(heroi, "Estás inconsciente.", 400)
+            return responder(heroi, "Estás inconsciente. Não podes treinar.", 400)
         dados = request.get_json(silent=True) or {}
         treino = TREINOS_POR_ID.get(dados.get("treino"))
         if treino is None:
             return responder(heroi, "Treino desconhecido.", 400)
         if heroi["stamina"] <= 0:
-            return responder(heroi, "Não tens stamina.", 400)
+            return responder(heroi, "Não tens ⚡. Não podes treinar.", 400)
         heroi["ocupado_tipo"] = "treino"
         heroi["ocupado_alvo"] = treino["id"]
         heroi["ocupado_total"] = 0
@@ -2376,7 +2497,7 @@ def api_lutar():
         if heroi.get("luta"):
             return responder(heroi, "Já estás numa luta.", 400)
         if inconsciente(heroi) or heroi["pv"] <= 0:
-            return responder(heroi, "Estás inconsciente.", 400)
+            return responder(heroi, "Estás inconsciente. Não podes lutar.", 400)
         dados = request.get_json(silent=True) or {}
         oponente = OPONENTES_POR_ID.get(dados.get("oponente"))
         if oponente is None or oponente["nome"].lower() == heroi["nome"].lower():
@@ -2434,6 +2555,8 @@ def equipar():
     def fazer(conn, heroi):
         if heroi is None:
             return responder(None, "Ainda não há herói.", 400)
+        if inconsciente(heroi):
+            return responder(heroi, "Estás inconsciente. Não podes mudar os itens.", 400)
         dados = request.get_json(silent=True) or {}
         item = MERCADO_POR_ID.get(dados.get("item"))
         if item is None:
@@ -2470,6 +2593,8 @@ def usar():
     def fazer(conn, heroi):
         if heroi is None:
             return responder(None, "Ainda não há herói.", 400)
+        if inconsciente(heroi):
+            return responder(heroi, "Estás inconsciente. Não podes tomar nada.", 400)
         dados = request.get_json(silent=True) or {}
         item = MERCADO_POR_ID.get(dados.get("item"))
         if item is None:
@@ -2488,6 +2613,8 @@ def comprar():
     def fazer(conn, heroi):
         if heroi is None:
             return responder(None, "Ainda não há herói.", 400)
+        if inconsciente(heroi):
+            return responder(heroi, "Estás inconsciente. Não podes comprar.", 400)
         dados = request.get_json(silent=True) or {}
         item = MERCADO_POR_ID.get(dados.get("item"))
         if item is None:

@@ -1,8 +1,9 @@
 # Correr: python app.py  →  http://127.0.0.1:5070
-"""Herói persistente. Treinas atributos, descansas e lutas contra outros.
+"""Herói persistente. Treinas atributos, descansas, trabalhas, patrulhas, fazes resgates e lutas.
 
 A luta é por turnos. Cada ação gasta stamina, e podes tentar fugir.
-O treino, o ofício e o descanso demoram tempo real e acabam mesmo com o separador fechado.
+O treino, o ofício, a patrulha, o resgate e o descanso demoram tempo real e acabam mesmo com o separador fechado.
+Os feitos bem sucedidos sobem o prestígio; as falhas descem-no.
 
 O equilíbrio está nas constantes abaixo.
 """
@@ -45,6 +46,33 @@ FOME_LIMIAR = 0.25
 HP_FOME_POR_SEGUNDO = 1.0 / 3600.0
 # Cada ataque ou tentativa de fuga gasta isto. A barra base dá para vinte turnos.
 TURNO_STAMINA = 5.0
+# Cada ronda de patrulha gasta isto e demora PATRULHA_SEGUNDOS.
+PATRULHA_GASTO = 1.0
+PATRULHA_STAMINA = 5.0
+PATRULHA_SEGUNDOS = 5.0
+# Depois de patrulhar, o factor da zona multiplica por isto (tira 30%) e sobe PATRULHA_RECUPERA/s até 1.
+PATRULHA_QUEDA_FATOR = 0.7
+PATRULHA_RECUPERA = 0.0001
+# Incursões de resgate: sondar o terreno, depois executar. O perigo sobe sozinho.
+SONDAGEM_STAMINA = 3.0
+SONDAGEM_SEGUNDOS = 4.0
+RESGATE_STAMINA = 10.0
+RESGATE_SEGUNDOS = 8.0
+RECON_BASE = 20.0
+RECON_INTEL_PASSO = 0.5
+RECON_INTEL_TETO = 15.0
+PERIGO_POR_SEGUNDO = 100.0 / (14.0 * 60.0)
+PERIGO_ESTAVEL = 40.0
+PERIGO_CRITICO = 75.0
+RECUPERACAO_RESGATE = 90.0
+# Prestígio: sucesso +1, falha crítica -1. Não desce abaixo de zero.
+# O sucesso usa os dois prestigios: sqrt(geral × feito), depois base + (1-base)×(p/(p+K)).
+PRESTIGIO_SUCESSO = 1
+PRESTIGIO_FALHA = 1
+PRESTIGIO_MEIO = 100.0
+# O clima muda a cada 20–40 minutos.
+CLIMA_MIN_SEGUNDOS = 20.0 * 60.0
+CLIMA_MAX_SEGUNDOS = 40.0 * 60.0
 
 # O treino não tem prazo: corre até a stamina chegar a zero, ou até ser cancelado.
 # `por_segundo` é o ganho real. `gasto` é a stamina gasta por segundo.
@@ -159,6 +187,27 @@ MERCADO = (
         "tipo": "comida",
         "grupo": "alimentacao",
         "fome": 20,
+    },
+    {
+        "id": "queijo",
+        "nome": "Queijo",
+        "compra": "o Queijo",
+        "efeito": "+12 🍖",
+        "preco": 6,
+        "tipo": "comida",
+        "grupo": "alimentacao",
+        "fome": 12,
+    },
+    {
+        "id": "ervas",
+        "nome": "Ervas",
+        "compra": "as Ervas",
+        "efeito": "+2 ❤️ +4 🍖",
+        "preco": 5,
+        "tipo": "comida",
+        "grupo": "alimentacao",
+        "pv": 2,
+        "fome": 4,
     },
     {
         "id": "faca",
@@ -530,6 +579,106 @@ MERCADO = (
         "slot_nome": "Luvas",
         "ganhos": {"destreza": -3, "armadura": 10},
     },
+    {
+        "id": "lanterna",
+        "nome": "Lanterna",
+        "compra": "a Lanterna",
+        "efeito": "melhora as rondas noturnas no Bosque",
+        "preco": 40,
+        "tipo": "unico",
+        "slot": "ronda",
+        "slot_nome": "Ronda",
+        "ganhos": {},
+        "ronda": True,
+        "desbloqueio_prestigio": 10,
+    },
+    {
+        "id": "corda",
+        "nome": "Corda",
+        "compra": "a Corda",
+        "efeito": "melhora os resgates no Rio e nas pontes partidas",
+        "preco": 35,
+        "tipo": "unico",
+        "slot": "ronda",
+        "slot_nome": "Ronda",
+        "ganhos": {},
+        "ronda": True,
+        "desbloqueio_prestigio": 15,
+    },
+    {
+        "id": "tocha",
+        "nome": "Tocha",
+        "compra": "a Tocha",
+        "efeito": "ilumina resgates no fumo e no nevoeiro",
+        "preco": 12,
+        "tipo": "unico",
+        "slot": "ronda",
+        "slot_nome": "Ronda",
+        "ganhos": {},
+        "ronda": True,
+    },
+    {
+        "id": "pano_humido",
+        "nome": "Pano húmido",
+        "compra": "o Pano húmido",
+        "efeito": "protege da poeira tóxica e do fumo denso",
+        "preco": 8,
+        "tipo": "unico",
+        "slot": "ronda",
+        "slot_nome": "Ronda",
+        "ganhos": {},
+        "ronda": True,
+    },
+    {
+        "id": "pe_de_cabra",
+        "nome": "Pé-de-cabra",
+        "compra": "o Pé-de-cabra",
+        "efeito": "abre escombros e portas emperradas nos resgates",
+        "preco": 22,
+        "tipo": "unico",
+        "slot": "ronda",
+        "slot_nome": "Ronda",
+        "ganhos": {},
+        "ronda": True,
+    },
+    {
+        "id": "anel_familia",
+        "nome": "Anel de família",
+        "compra": "o Anel de família",
+        "efeito": "agradecimento de um resgate",
+        "preco": 18,
+        "tipo": "unico",
+        "slot": "ronda",
+        "slot_nome": "Ronda",
+        "ganhos": {},
+        "ronda": True,
+        "premio": True,
+    },
+    {
+        "id": "ferramenta_artesao",
+        "nome": "Ferramenta de artesão",
+        "compra": "a Ferramenta de artesão",
+        "efeito": "agradecimento de um resgate",
+        "preco": 24,
+        "tipo": "unico",
+        "slot": "ronda",
+        "slot_nome": "Ronda",
+        "ganhos": {},
+        "ronda": True,
+        "premio": True,
+    },
+    {
+        "id": "frasco_mel",
+        "nome": "Frasco de mel",
+        "compra": "o Frasco de mel",
+        "efeito": "+3 ❤️ +8 🍖",
+        "preco": 0,
+        "tipo": "comida",
+        "grupo": "alimentacao",
+        "pv": 3,
+        "fome": 8,
+        "premio": True,
+    },
 )
 
 # Bónus do catálogo anterior. Serve só para acertar o herói que já os tinha equipados.
@@ -662,6 +811,342 @@ SIMBOLOS = {
 }
 MINIMO_OFICIO = 0.25
 
+# Feitos. A Patrulha é o primeiro: escolhes uma zona e fazes uma ronda de 5s.
+# As Incursões de Resgate pedem reconhecimento antes do salvamento.
+FEITOS = (
+    {"id": "patrulha", "nome": "Patrulha", "sucesso": 0.40, "critico": 0.30},
+    {"id": "resgate", "nome": "Incursões de Resgate", "sucesso": 0.40, "critico": 0.30},
+)
+FEITOS_POR_ID = {feito["id"]: feito for feito in FEITOS}
+CLIMAS = (
+    {"id": "sol", "nome": "Sol"},
+    {"id": "calor", "nome": "Calor"},
+    {"id": "nublado", "nome": "Nublado"},
+    {"id": "chuva", "nome": "Chuva"},
+)
+CLIMAS_POR_ID = {clima["id"]: clima for clima in CLIMAS}
+ZONAS_PATRULHA = (
+    {
+        "id": "campos",
+        "nome": "Campo",
+        "resumo": "animais fugidos, feno a cair, ferramentas perdidas",
+        "gasto": 5.0,
+        "sucesso": 0.20,
+        "risco": 0.15,
+        "ouro": 3.0,
+        "chuva": -0.08,
+        "sol": 0.24,
+        "calor": 0.30,
+        "manha": 0.22,
+        "tarde": 0.10,
+        "anoitecer": 0.10,
+        "noite": -0.14,
+    },
+    {
+        "id": "bosque",
+        "nome": "Bosque",
+        "resumo": "lenhadores feridos, crianças perdidas, trilhos bloqueados",
+        "gasto": 5.0,
+        "sucesso": 0.25,
+        "risco": 0.25,
+        "ouro": 5.0,
+        "chuva": 0.08,
+        "manha": -0.06,
+        "anoitecer": 0.24,
+        "noite": 0.18,
+    },
+    {
+        "id": "estrada",
+        "nome": "Estrada Real",
+        "resumo": "carroças atoladas, rodas partidas, viajantes cansados",
+        "gasto": 5.0,
+        "sucesso": 0.30,
+        "risco": 0.35,
+        "ouro": 15.0,
+        "chuva": 0.45,
+        "sol": 0.06,
+        "calor": 0.06,
+        "anoitecer": 0.24,
+        "noite": 0.20,
+    },
+    {
+        "id": "porto",
+        "nome": "Porto",
+        "resumo": "mercadorias na água, redes presas, pessoas a escorregar",
+        "gasto": 5.0,
+        "sucesso": 0.35,
+        "risco": 0.45,
+        "ouro": 5.0,
+        "chuva": 0.50,
+        "sol": -0.04,
+        "calor": -0.04,
+        "noite": -0.06,
+    },
+    {
+        "id": "mercado",
+        "nome": "Mercado",
+        "resumo": "carteiras perdidas, discussões, bancas caídas",
+        "gasto": 5.0,
+        "sucesso": 0.40,
+        "risco": 0.55,
+        "ouro": 10.0,
+        "chuva": -0.06,
+        "sol": 0.26,
+        "calor": 0.32,
+        "manha": 0.22,
+        "tarde": 0.10,
+        "anoitecer": -0.08,
+        "noite": -0.14,
+    },
+    {
+        "id": "taberna",
+        "nome": "Taberna",
+        "resumo": "brincadeiras que azedam, dívidas, copos partidos",
+        "gasto": 5.0,
+        "sucesso": 0.45,
+        "risco": 0.65,
+        "ouro": 5.0,
+        "chuva": 0.18,
+        "calor": 0.08,
+        "manha": -0.16,
+        "tarde": -0.04,
+        "anoitecer": 0.28,
+        "noite": 0.34,
+    },
+)
+ZONAS_PATRULHA_POR_ID = {zona["id"]: zona for zona in ZONAS_PATRULHA}
+PATRULHA_COMIDA = ("pao", "queijo", "ervas")
+PATRULHA_TEXTOS = {
+    "mercado": {
+        "critico": (
+            "Travaste um ladrão e devolveste a bolsa a um mercador.",
+            "Seguraste uma banca a cair antes de magoar alguém.",
+        ),
+        "normal": (
+            "Devolveste uma carteira perdida.",
+            "Acalmaste uma discussão junto às bancas.",
+        ),
+        "calmo": "Fizeste a ronda na praça e tudo estava calmo.",
+        "falha": (
+            "Tropeçaste numa banca e magoaste-te.",
+            "Um cão assustado mordeu-te no meio da praça.",
+        ),
+    },
+    "estrada": {
+        "critico": (
+            "Ajudaste a salvar a carga de um mercador atolado.",
+            "Endireitaste uma carroça antes de tombar na valeta.",
+        ),
+        "normal": (
+            "Ajudaste a empurrar uma carroça.",
+            "Deste água a um viajante cansado.",
+        ),
+        "calmo": "Fizeste a ronda na estrada e tudo estava calmo.",
+        "falha": (
+            "Tropeçaste na lama ao tentar ajudar.",
+            "Um grupo de bandidos deixou-te inconsciente e roubou-te enquanto protegias alguém.",
+        ),
+    },
+    "campos": {
+        "critico": (
+            "Trouxeste de volta o gado fugido antes de estragar a seara.",
+            "Salvaste o feno de um celeiro a arder em lume brando.",
+        ),
+        "normal": (
+            "Encontraste ferramentas perdidas no pomar.",
+            "Ajudaste a recolher o feno caído.",
+        ),
+        "calmo": "Fizeste a ronda nos campos e tudo estava calmo.",
+        "falha": (
+            "Um animal assustado derrubou-te.",
+            "Escorregaste no feno molhado e perdeste o fôlego.",
+        ),
+    },
+    "porto": {
+        "critico": (
+            "Tiraste uma carga da água antes de se perder.",
+            "Puxaste alguém que escorregou para o rio.",
+        ),
+        "normal": (
+            "Ajudaste a soltar redes presas.",
+            "Recolheste mercadoria que ia na corrente.",
+        ),
+        "calmo": "Fizeste a ronda no porto e tudo estava calmo.",
+        "falha": (
+            "Escorregaste nas tábuas molhadas.",
+            "A corrente puxou-te e perdeste o equilíbrio.",
+        ),
+    },
+    "bosque": {
+        "critico": (
+            "Encontraste uma criança perdida e trouxeste-a à vila.",
+            "Socorreste um lenhador ferido no trilho.",
+        ),
+        "normal": (
+            "Desbloqueaste um trilho caído.",
+            "Guiaste um viajante de volta ao caminho.",
+        ),
+        "calmo": "Fizeste a ronda no bosque e tudo estava calmo.",
+        "falha": (
+            "Perdeste o trilho e gastaste forças a voltar.",
+            "Um cão assustado mordeu-te no limite da vila.",
+        ),
+    },
+    "taberna": {
+        "critico": (
+            "Acalmaste uma briga antes de haver sangue e o taberneiro pagou a ronda.",
+            "Apanhaste um ladrão a esvaziar algibeiras junto ao balcão.",
+        ),
+        "normal": (
+            "Ajudaste a apanhar copos partidos.",
+            "Convenceste um bêbado a pagar a dívida.",
+        ),
+        "calmo": "Fizeste a ronda na taberna e tudo estava calmo.",
+        "falha": (
+            "Levaste com um copo na cara.",
+            "Escorregaste na cerveja derramada.",
+        ),
+    },
+}
+PATRULHA_TEXTOS["cais"] = PATRULHA_TEXTOS["porto"]
+
+# Cada cenário pede grupos de equipamento. Basta ter um item de cada grupo.
+CENARIOS_RESGATE = (
+    {
+        "id": "mina",
+        "nome": "Mina Desmoronada",
+        "resumo": "mineiros presos, poeiras tóxicas, escoramentos instáveis",
+        "risco": 3,
+        "risco_nome": "Alto",
+        "equipamento": (("pe_de_cabra",), ("pano_humido",)),
+        "detalhes": (
+            "Há um poço de ventilação ainda livre.",
+            "Os escoramentos da galeria leste ainda aguentam.",
+            "Os mineiros batem na rocha, a norte do desabamento.",
+            "A poeira é mais densa junto à entrada principal.",
+        ),
+        "limpo": (
+            "Abriste caminho pelos escombros e tiraste os mineiros um a um.",
+            "O poço de ventilação deu-te ar. Os mineiros saíram todos.",
+        ),
+        "parcial": (
+            "Salvaste os mineiros, mas um veio de minério ficou soterrado.",
+            "Tiraste-os a tempo. A poeira deixou-te a tossir.",
+        ),
+        "preparacao": (
+            "Os escombros fecharam o caminho. Recuaste sem chegar aos mineiros.",
+            "A poeira tapou a galeria. Tiveste de voltar para trás.",
+        ),
+        "grave": (
+            "Um escoramento cedeu. O desabamento apanhou-te de lado.",
+            "O chão da galeria abriu. Caíste entre as traves partidas.",
+        ),
+        "premios": ("ferramenta_artesao", "frasco_mel"),
+        "ouro_limpo": (4.5, 8.5),
+        "ouro_parcial": (1.4, 3.4),
+    },
+    {
+        "id": "casa",
+        "nome": "Casa em Chamas",
+        "resumo": "família no piso superior, vigas a ceder, fumo denso",
+        "risco": 3,
+        "risco_nome": "Alto",
+        "equipamento": (("pano_humido",), ("lanterna", "tocha")),
+        "detalhes": (
+            "Há uma janela lateral livre.",
+            "Um cão está preso atrás do muro.",
+            "A escada interior ainda aguenta do lado da cozinha.",
+            "O fumo sai menos pela trapeira das traseiras.",
+        ),
+        "limpo": (
+            "Entraste pela janela lateral e tiraste a família do piso de cima.",
+            "O pano húmido cortou o fumo. Saíram todos pela trapeira.",
+        ),
+        "parcial": (
+            "Salvaste a família, mas o lume levou parte dos haveres.",
+            "Tiraste-os da casa. Uma viga raspou-te ao descer.",
+        ),
+        "preparacao": (
+            "O fumo fechou o corredor. Recuaste sem chegar ao piso de cima.",
+            "As vigas rangeram à entrada. Tiveste de sair.",
+        ),
+        "grave": (
+            "Uma viga cedeu por cima de ti. O tecto veio abaixo.",
+            "O soalho abriu no fumo. Caíste para o piso de baixo.",
+        ),
+        "premios": ("anel_familia", "frasco_mel"),
+        "ouro_limpo": (4.0, 8.0),
+        "ouro_parcial": (1.2, 3.0),
+    },
+    {
+        "id": "torre",
+        "nome": "Torre Cercada / Ponte Partida",
+        "resumo": "viajantes isolados, quedas de pedra, corrente forte",
+        "risco": 2,
+        "risco_nome": "Médio",
+        "equipamento": (("corda",),),
+        "detalhes": (
+            "A corrente está mais fraca a jusante.",
+            "Há um socalco estável junto ao pilar.",
+            "Os viajantes estão no torreão, não na ponte.",
+            "As pedras caem sobretudo do lado norte.",
+        ),
+        "limpo": (
+            "Passaste a corda pelo socalco e trouxeste os viajantes um a um.",
+            "A jusante a corrente cedeu. Chegaste à torre sem perder ninguém.",
+        ),
+        "parcial": (
+            "Salvaste os viajantes, mas a carga deles foi na corrente.",
+            "Puxaste-os para a margem. Uma pedra raspou-te o ombro.",
+        ),
+        "preparacao": (
+            "A ponte partida não deu passagem. Recuaste sem os alcançar.",
+            "A corrente e as pedras fecharam o vão. Tiveste de voltar.",
+        ),
+        "grave": (
+            "A margem cedeu. Caíste para a corrente.",
+            "Uma pedra soltou-se do arco. O impacto atirou-te abaixo.",
+        ),
+        "premios": ("anel_familia", "frasco_mel"),
+        "ouro_limpo": (3.5, 7.0),
+        "ouro_parcial": (1.0, 2.6),
+    },
+    {
+        "id": "ruinas",
+        "nome": "Bosque Fechado / Ruínas",
+        "resumo": "peregrinos perdidos, armadilhas antigas, nevoeiro",
+        "risco": 2,
+        "risco_nome": "Médio",
+        "equipamento": (("lanterna", "tocha"),),
+        "detalhes": (
+            "O nevoeiro abre a leste.",
+            "As armadilhas estão junto ao muro em ruína.",
+            "Há pegadas frescas no musgo, a caminho da capela.",
+            "Um sino rachado ainda se ouve para lá das silvas.",
+        ),
+        "limpo": (
+            "A luz cortou o nevoeiro. Encontraste os peregrinos junto à capela.",
+            "Evitaste as armadilhas do muro e trouxeste-os de volta ao trilho.",
+        ),
+        "parcial": (
+            "Encontraste os peregrinos, mas perdeste o rasto das oferendas.",
+            "Guiaste-os para fora. Uma armadilha antiga feriu-te de leve.",
+        ),
+        "preparacao": (
+            "O nevoeiro fechou o bosque. Recuaste sem os encontrar.",
+            "As ruínas não tinham saída segura. Tiveste de voltar.",
+        ),
+        "grave": (
+            "Uma armadilha antiga disparou debaixo dos pés.",
+            "O nevoeiro escondeu o poço. Caíste entre as pedras.",
+        ),
+        "premios": ("frasco_mel", "anel_familia"),
+        "ouro_limpo": (3.2, 6.5),
+        "ouro_parcial": (0.9, 2.4),
+    },
+)
+CENARIOS_RESGATE_POR_ID = {cenario["id"]: cenario for cenario in CENARIOS_RESGATE}
+
 
 ATRIBUTOS = (
     ("forca", "Força"),
@@ -724,7 +1209,9 @@ def taxas_corpo(heroi):
         pv_taxa = 0.0
     if fome <= 0 and float(heroi["pv"]) > 0:
         pv_taxa -= HP_FOME_POR_SEGUNDO
-    if a_gastar_stamina(heroi):
+    if heroi.get("ocupado_tipo") in ("patrulha", "resgate"):
+        stamina_taxa = 0.0
+    elif a_gastar_stamina(heroi):
         stamina_taxa = float(heroi.get("stamina_taxa") or 0.0)
         if stamina_taxa < 0 and float(heroi["stamina"]) <= 1e-9:
             stamina_taxa = 0.0
@@ -1615,6 +2102,11 @@ def concluir(heroi, agora=None):
         return False
     if agora is None:
         agora = time.time()
+    if heroi["ocupado_tipo"] == "patrulha":
+        evento_em = float(patrulha_de(heroi).get("_evento_em") or 0)
+        if evento_em and agora + 1e-9 >= evento_em:
+            resolver_patrulha(heroi, agora)
+            return True
     if agora < heroi["ocupado_ate"]:
         return False
 
@@ -1630,6 +2122,19 @@ def concluir(heroi, agora=None):
         cobrar_recuperacao(heroi, max(0.0, teto - float(heroi["pv"])))
         heroi["pv"] = teto
         heroi["notas"].append("Descansaste. HP no máximo.")
+        heroi["notas"] = heroi["notas"][-20:]
+        heroi["ocupado_tipo"] = ""
+        heroi["ocupado_alvo"] = ""
+        heroi["ocupado_ate"] = 0
+        heroi["ocupado_total"] = 0
+        heroi["stamina_taxa"] = 0.0
+        return True
+    elif heroi["ocupado_tipo"] == "patrulha":
+        resolver_patrulha(heroi, agora)
+        return True
+    elif heroi["ocupado_tipo"] == "resgate":
+        resolver_ocupacao_resgate(heroi, agora)
+        return True
 
     heroi["notas"] = heroi["notas"][-20:]
     heroi["ocupado_tipo"] = ""
@@ -1730,6 +2235,7 @@ def inventario_publico(heroi):
             "tipo": item["tipo"],
             "stamina": item["stamina"] if "stamina" in item else None,
             "fome": item["fome"] if "fome" in item else None,
+            "pv": item["pv"] if "pv" in item else None,
         })
     return lista
 
@@ -1750,11 +2256,879 @@ def luta_publica(heroi):
     }
 
 
+def xp_do_feito(heroi, feito_id):
+    return float((heroi.get("feitos_xp") or {}).get(feito_id) or 0)
+
+
+def somar_xp_feito(heroi, feito_id, ganho):
+    mapa = dict(heroi.get("feitos_xp") or {})
+    mapa[feito_id] = round(float(mapa.get(feito_id) or 0) + float(ganho), 3)
+    heroi["feitos_xp"] = mapa
+
+
+def xp_total_feitos(heroi):
+    return sum(float(valor or 0) for valor in (heroi.get("feitos_xp") or {}).values())
+
+
+def nivel_feito(xp):
+    return 1 + int(float(xp or 0) // 25)
+
+
+def prestigio_do_feito(heroi, feito_id):
+    return max(0, int((heroi.get("feitos_prestigio") or {}).get(feito_id) or 0))
+
+
+def peso_prestigio(heroi, feito_id):
+    # +1 evita que um dos lados a zero anule o outro no produto.
+    geral = max(0.0, float(heroi.get("prestigio") or 0)) + 1.0
+    feito = float(prestigio_do_feito(heroi, feito_id)) + 1.0
+    return math.sqrt(geral * feito)
+
+
+def fraccao_prestigio(heroi, feito_id):
+    peso = peso_prestigio(heroi, feito_id)
+    return peso / (peso + PRESTIGIO_MEIO)
+
+
+def chances_feito(heroi, feito_id):
+    """Sucesso e falha crítica. O resto fica neutro."""
+    feito = FEITOS_POR_ID.get(feito_id) or {}
+    base_s = float(feito.get("sucesso") or 0.4)
+    base_c = float(feito.get("critico") or 0.3)
+    frac = fraccao_prestigio(heroi, feito_id)
+    sucesso = base_s + (1.0 - base_s) * frac
+    critico = base_c * (1.0 - frac)
+    return sucesso, critico
+
+
+def mudar_prestigio(heroi, feito_id, delta):
+    heroi["prestigio"] = max(0, int(heroi.get("prestigio") or 0) + int(delta))
+    mapa = dict(heroi.get("feitos_prestigio") or {})
+    mapa[feito_id] = max(0, int(mapa.get(feito_id) or 0) + int(delta))
+    heroi["feitos_prestigio"] = mapa
+
+
+def hora_mundo(agora=None):
+    if agora is None:
+        agora = time.time()
+    local = time.localtime(agora)
+    return local.tm_hour + local.tm_min / 60.0 + local.tm_sec / 3600.0
+
+
+def periodo_do_dia(agora=None):
+    hora = hora_mundo(agora)
+    if 6.0 <= hora < 12.0:
+        return "manha", "Manhã"
+    if 12.0 <= hora < 18.0:
+        return "dia", "Tarde"
+    if 18.0 <= hora < 22.0:
+        return "anoitecer", "Anoitecer"
+    return "noite", "Noite"
+
+
+def mundo_de(heroi):
+    mundo = heroi.get("mundo")
+    if not isinstance(mundo, dict):
+        mundo = {}
+        heroi["mundo"] = mundo
+    return mundo
+
+
+def sortear_clima():
+    return random.choice(("sol", "calor", "nublado", "chuva"))
+
+
+def sincronizar_mundo(heroi, agora=None):
+    if agora is None:
+        agora = time.time()
+    mundo = mundo_de(heroi)
+    clima = mundo.get("clima")
+    ate = float(mundo.get("clima_ate") or 0)
+    if clima not in CLIMAS_POR_ID or ate <= agora:
+        mundo["clima"] = sortear_clima()
+        mundo["clima_ate"] = agora + random.uniform(CLIMA_MIN_SEGUNDOS, CLIMA_MAX_SEGUNDOS)
+    heroi["mundo"] = mundo
+    return mundo
+
+
+def patrulha_de(heroi):
+    estado = heroi.get("patrulha")
+    if not isinstance(estado, dict):
+        estado = {}
+        heroi["patrulha"] = estado
+    return estado
+
+
+def fator_marca_zona(marca):
+    if not isinstance(marca, dict):
+        return 1.0
+    if "fator" in marca:
+        return max(0.0, min(1.0, float(marca.get("fator") or 1.0)))
+    antiga = float(marca.get("queda") or 0)
+    if antiga <= 0:
+        return 1.0
+    if antiga > 1:
+        return max(0.1, min(1.0, 1.0 - antiga / 100.0))
+    return max(0.1, min(1.0, 1.0 - antiga))
+
+
+def sincronizar_patrulha(heroi, agora=None):
+    if agora is None:
+        agora = time.time()
+    estado = patrulha_de(heroi)
+    for zona_id in list(estado):
+        if str(zona_id).startswith("_"):
+            continue
+        marca = estado.get(zona_id) or {}
+        em = float(marca.get("em") or agora)
+        fator = fator_marca_zona(marca)
+        fator = min(1.0, fator + max(0.0, agora - em) * PATRULHA_RECUPERA)
+        if fator >= 1.0 - 1e-4:
+            estado.pop(zona_id, None)
+        else:
+            estado[zona_id] = {"fator": round(fator, 5), "em": agora}
+    heroi["patrulha"] = estado
+
+
+def tem_item(heroi, item_id):
+    return quantidade_item(heroi, item_id) > 0
+
+
+def botas_de_couro(heroi):
+    normalizar_equipados(heroi)
+    return any(entrada.get("id") == "couro_botas" for entrada in heroi.get("equipados") or [])
+
+
+def _somar_alvo(valor, partes, nome, delta):
+    if not delta:
+        return valor
+    partes.append((nome, delta))
+    return valor + delta
+
+
+def alvo_zona(heroi, zona_id, agora=None, partes=None):
+    """Soma dos bónus de clima e hora, em fracção (22% → 0.22)."""
+    if agora is None:
+        agora = time.time()
+    if partes is None:
+        partes = []
+    zona = ZONAS_PATRULHA_POR_ID.get("porto" if zona_id == "cais" else zona_id) or {}
+    mundo = sincronizar_mundo(heroi, agora)
+    clima = mundo.get("clima") or "sol"
+    periodo, periodo_nome = periodo_do_dia(agora)
+    clima_nome = (CLIMAS_POR_ID.get(clima) or CLIMAS[0])["nome"]
+    valor = 0.0
+    valor = _somar_alvo(valor, partes, clima_nome, float(zona.get(clima) or 0))
+    hora_chave = {"manha": "manha", "dia": "tarde", "anoitecer": "anoitecer", "noite": "noite"}[periodo]
+    valor = _somar_alvo(valor, partes, periodo_nome, float(zona.get(hora_chave) or 0))
+    if periodo == "noite" and zona_id == "bosque" and tem_item(heroi, "lanterna"):
+        valor = _somar_alvo(valor, partes, "lanterna", 0.12)
+    return valor
+
+
+def barra_zona(heroi, zona_id, agora=None):
+    if agora is None:
+        agora = time.time()
+    sincronizar_patrulha(heroi, agora)
+    contas = contas_zona(heroi, zona_id, agora)
+    return max(0.0, min(100.0, contas["movimento"] * 100.0))
+
+
+def baixar_zona(heroi, zona_id, agora=None):
+    if agora is None:
+        agora = time.time()
+    sincronizar_patrulha(heroi, agora)
+    estado = patrulha_de(heroi)
+    atual = fator_marca_zona(estado.get(zona_id) or {})
+    estado[zona_id] = {"fator": round(atual * PATRULHA_QUEDA_FATOR, 5), "em": agora}
+    heroi["patrulha"] = estado
+
+
+def bonus_xp_patrulha(heroi):
+    """A XP da Patrulha e a XP total dos feitos sobem um pouco a hipótese de evento."""
+    patrulha = xp_do_feito(heroi, "patrulha")
+    total = xp_total_feitos(heroi)
+    return min(12.0, math.log1p(patrulha) * 1.6 + math.log1p(total) * 0.8)
+
+
+def chance_evento(heroi, zona_id, agora=None):
+    zona = ZONAS_PATRULHA_POR_ID.get(zona_id) or {}
+    return float(zona.get("sucesso") or 0) * 100.0
+
+
+def peso_ronda(heroi):
+    geral = max(0.0, float(heroi.get("prestigio") or 0))
+    feito = float(prestigio_do_feito(heroi, "patrulha"))
+    return math.sqrt(geral * feito)
+
+
+def contas_zona(heroi, zona_id, agora=None):
+    zona = ZONAS_PATRULHA_POR_ID.get("porto" if zona_id == "cais" else zona_id) or {}
+    if agora is None:
+        agora = time.time()
+    partes = []
+    sincronizar_patrulha(heroi, agora)
+    bonus = alvo_zona(heroi, zona_id, agora, partes)
+    queda = fator_marca_zona(patrulha_de(heroi).get(zona_id) or {})
+    base = float(zona.get("sucesso") or 0)
+    risco = float(zona.get("risco") or 0)
+    movimento = min(1.0, max(0.0, (base + bonus) * queda))
+    peso = peso_ronda(heroi)
+    denom = peso + PRESTIGIO_MEIO
+    frac = peso / denom if denom else 0.0
+    # `sucesso` aqui é a hipótese de acontecimento, não o acerto.
+    evento = 1.0 - (1.0 - movimento) * (PRESTIGIO_MEIO / denom) if denom else movimento
+    evento = min(1.0, max(0.0, evento))
+    falha = evento * risco * (PRESTIGIO_MEIO / denom) if denom else evento * risco
+    falha = min(evento, max(0.0, falha))
+    acerto = max(0.0, evento - falha)
+    return {
+        "movimento": movimento,
+        "bonus": bonus,
+        "queda": queda,
+        "partes": [{"nome": nome, "valor": delta} for nome, delta in partes],
+        "base_sucesso": base,
+        "risco": risco,
+        "geral": int(heroi.get("prestigio") or 0),
+        "feito": prestigio_do_feito(heroi, "patrulha"),
+        "peso": peso,
+        "fracao": frac,
+        "evento": evento,
+        "sucesso": acerto,
+        "falha": falha,
+    }
+
+
+def taxas_zona(heroi, zona_id, agora=None):
+    contas = contas_zona(heroi, zona_id, agora)
+    return contas["sucesso"], contas["falha"]
+
+
+def gasto_zona(zona_id):
+    zona = ZONAS_PATRULHA_POR_ID.get(zona_id) or {}
+    return float(zona.get("gasto") or PATRULHA_GASTO)
+
+
+def chance_critico(heroi):
+    return min(22.0, 10.0 + prestigio_do_feito(heroi, "patrulha") / 5.0)
+
+
+def chance_item_patrulha(heroi):
+    return min(0.65, 0.18 + prestigio_do_feito(heroi, "patrulha") / 50.0)
+
+
+def equipamento_ronda_desbloqueado(heroi, item):
+    if item.get("premio"):
+        return tem_item(heroi, item["id"])
+    if not item.get("ronda"):
+        return True
+    preciso = float(item.get("desbloqueio_prestigio") or item.get("desbloqueio_xp") or 0)
+    return prestigio_do_feito(heroi, "patrulha") + 1e-9 >= preciso or tem_item(heroi, item["id"])
+
+
+def reputacao_vila(heroi):
+    extra_resgate = max(0, nivel_feito(xp_do_feito(heroi, "resgate")) - 1)
+    return int(round(
+        float(heroi.get("prestigio") or 0)
+        + nivel_feito(xp_do_feito(heroi, "patrulha"))
+        + extra_resgate
+    ))
+
+
+def texto_clima_hora(heroi, agora=None):
+    if agora is None:
+        agora = time.time()
+    mundo = sincronizar_mundo(heroi, agora)
+    clima = CLIMAS_POR_ID.get(mundo.get("clima") or "sol") or CLIMAS[0]
+    _periodo, nome = periodo_do_dia(agora)
+    return clima["nome"], nome
+
+
+def zonas_publicas(heroi, agora=None):
+    if agora is None:
+        agora = time.time()
+    lista = []
+    for zona in ZONAS_PATRULHA:
+        contas = contas_zona(heroi, zona["id"], agora)
+        lista.append({
+            "id": zona["id"],
+            "nome": zona["nome"],
+            "barra": int(round(contas["movimento"] * 100.0)),
+            "gasto": zona["gasto"],
+            "sucesso": round(contas["sucesso"] * 100.0, 1),
+            "falha": round(contas["falha"] * 100.0, 1),
+            "ouro": zona["ouro"],
+            "contas": contas,
+        })
+    return lista
+
+
+def feitos_publicos(heroi):
+    lista = []
+    for feito in FEITOS:
+        sucesso, critico = chances_feito(heroi, feito["id"])
+        lista.append({
+            "id": feito["id"],
+            "nome": feito["nome"],
+            "xp": xp_do_feito(heroi, feito["id"]),
+            "prestigio": prestigio_do_feito(heroi, feito["id"]),
+            "sucesso": int(round(sucesso * 100)),
+            "critico": int(round(critico * 100)),
+        })
+    return lista
+
+
+def escolher_texto(zona_id, chave):
+    opcoes = (PATRULHA_TEXTOS.get(zona_id) or {}).get(chave)
+    if isinstance(opcoes, str):
+        return opcoes
+    if not opcoes:
+        return "Fizeste a ronda."
+    return random.choice(opcoes)
+
+
+def dar_comida_patrulha(heroi):
+    item_id = random.choice(PATRULHA_COMIDA)
+    item = MERCADO_POR_ID[item_id]
+    heroi["itens"].append(item_id)
+    return item
+
+
+def talvez_equipamento_ronda(heroi):
+    prestigio = prestigio_do_feito(heroi, "patrulha")
+    candidatos = []
+    for item_id in ("lanterna", "corda"):
+        item = MERCADO_POR_ID[item_id]
+        if tem_item(heroi, item_id):
+            continue
+        preciso = float(item.get("desbloqueio_prestigio") or item.get("desbloqueio_xp") or 0)
+        if prestigio + 1e-9 >= preciso and random.random() < 0.12:
+            candidatos.append(item)
+    if not candidatos:
+        return None
+    item = random.choice(candidatos)
+    heroi["itens"].append(item["id"])
+    return item
+
+
+def falha_patrulha(heroi, zona_id):
+    """A falha tira vida, stamina ou ouro. Os bandidos da estrada podem deixar-te inconsciente."""
+    texto = escolher_texto(zona_id, "falha")
+    perdas = []
+    chuva = (mundo_de(heroi).get("clima") == "chuva")
+    lama = chuva and zona_id in ("estrada", "cais", "porto")
+    if lama and botas_de_couro(heroi) and "lama" in texto:
+        texto = "As botas de couro agarraram-se à lama. Escapaste por pouco."
+        heroi["stamina"] = round(max(0.0, float(heroi["stamina"]) - 2.0), 3)
+        perdas.append("-2 ⚡")
+        return texto, perdas, False
+    if zona_id in ("cais", "porto") and tem_item(heroi, "corda") and random.random() < 0.45:
+        texto = "A corda segurou-te a tempo. Molhaste-te, mas ficaste de pé."
+        heroi["stamina"] = round(max(0.0, float(heroi["stamina"]) - 2.0), 3)
+        perdas.append("-2 ⚡")
+        return texto, perdas, False
+    inconsciente_ja = False
+    if "bandidos" in texto:
+        ouro = tirar_ouro(heroi, 1, 3)
+        if ouro > 0:
+            perdas.append(f"-{ouro} 💰")
+        dano = round(random.uniform(3.0, 6.0), 3)
+        heroi["pv"] = round(max(0.0, float(heroi["pv"]) - dano), 3)
+        perdas.append(f"-{texto_numero(dano)} ❤️")
+        if heroi["pv"] <= 0:
+            heroi["pv"] = 0
+            heroi["inconsciente_ate"] = time.time() + INCONSCIENTE_SEGUNDOS
+            inconsciente_ja = True
+        else:
+            heroi["stamina"] = 0.0
+            heroi["inconsciente_ate"] = time.time() + INCONSCIENTE_SEGUNDOS
+            inconsciente_ja = True
+    else:
+        tipo = random.choice(("pv", "stamina", "ouro"))
+        if tipo == "pv" or ouro_total(heroi) < 0.2:
+            dano = round(random.uniform(1.0, 4.0), 3)
+            if lama and not botas_de_couro(heroi):
+                dano += 1.0
+            heroi["pv"] = round(max(0.0, float(heroi["pv"]) - dano), 3)
+            perdas.append(f"-{texto_numero(dano)} ❤️")
+            if heroi["pv"] <= 0:
+                heroi["pv"] = 0
+                heroi["inconsciente_ate"] = time.time() + INCONSCIENTE_SEGUNDOS
+                inconsciente_ja = True
+        elif tipo == "stamina":
+            gasto = round(random.uniform(3.0, 8.0), 3)
+            heroi["stamina"] = round(max(0.0, float(heroi["stamina"]) - gasto), 3)
+            perdas.append(f"-{texto_numero(gasto)} ⚡")
+        else:
+            ouro = tirar_ouro(heroi, 1, 1)
+            if ouro > 0:
+                perdas.append(f"-{ouro} 💰")
+    return texto, perdas, inconsciente_ja
+
+
+def tirar_ouro(heroi, minimo, maximo):
+    tem = int(ouro_total(heroi))
+    if tem <= 0:
+        return 0
+    lo = max(1, int(minimo))
+    hi = min(tem, max(lo, int(maximo)))
+    ouro = random.randint(lo, hi)
+    definir_ouro(heroi, tem - ouro)
+    return ouro
+
+
+def ouro_evento(teto, grande=False):
+    teto = max(1, int(round(float(teto))))
+    if grande:
+        return random.randint(max(1, (teto + 1) // 2), teto)
+    return random.randint(1, teto)
+
+
+def abortar_patrulha(heroi, texto):
+    estado = patrulha_de(heroi)
+    estado.pop("_proximo", None)
+    estado.pop("_resultado", None)
+    estado.pop("_evento_em", None)
+    heroi["patrulha"] = estado
+    fechar_ocupacao(heroi)
+    heroi["notas"].append(com_stamina_gasta(texto, heroi, PATRULHA_STAMINA))
+    heroi["notas"] = heroi["notas"][-20:]
+
+
+def sortear_resultado_patrulha(heroi, zona_id, agora=None):
+    p_acerto, p_falha = taxas_zona(heroi, zona_id, agora)
+    sorte = random.random()
+    if sorte < p_falha:
+        return "falha"
+    if sorte < p_falha + p_acerto:
+        return "sucesso"
+    return None
+
+
+def resolver_patrulha(heroi, agora=None, resultado=None):
+    if agora is None:
+        agora = time.time()
+    zona_id = heroi.get("ocupado_alvo") or ""
+    if zona_id == "cais":
+        zona_id = "porto"
+        heroi["ocupado_alvo"] = "porto"
+    zona = ZONAS_PATRULHA_POR_ID.get(zona_id)
+    nome = zona["nome"] if zona else "vila"
+    teto_ouro = float(zona["ouro"]) if zona else 3.0
+    sincronizar_mundo(heroi, agora)
+    baixar_zona(heroi, zona_id, agora)
+    estado = patrulha_de(heroi)
+    if resultado is None:
+        guardado = estado.pop("_resultado", None)
+        if guardado == "calmo":
+            resultado = None
+        elif guardado in ("sucesso", "falha"):
+            resultado = guardado
+        else:
+            resultado = sortear_resultado_patrulha(heroi, zona_id, agora)
+    partes = [f"Patrulhaste {nome}."]
+    if resultado == "sucesso":
+        grande = random.random() * 100.0 < chance_critico(heroi)
+        if grande:
+            partes.append(escolher_texto(zona_id, "critico"))
+            ouro = ouro_evento(teto_ouro, grande=True)
+        else:
+            partes.append(escolher_texto(zona_id, "normal"))
+            ouro = ouro_evento(teto_ouro)
+        definir_ouro(heroi, int(ouro_total(heroi)) + ouro)
+        partes.append(f"+{ouro} 💰")
+        if random.random() < chance_item_patrulha(heroi):
+            item = dar_comida_patrulha(heroi)
+            partes.append(f"Recebeste {item['compra']}.")
+        peca = talvez_equipamento_ronda(heroi)
+        if peca:
+            partes.append(f"Encontraste {peca['compra']}.")
+        mudar_prestigio(heroi, "patrulha", PRESTIGIO_SUCESSO)
+        partes.append(f"+{PRESTIGIO_SUCESSO} ⭐.")
+    elif resultado == "falha":
+        texto, perdas, caiu = falha_patrulha(heroi, zona_id)
+        partes.append(texto)
+        if perdas:
+            partes.append(" ".join(perdas) + ".")
+        if caiu:
+            partes.append("Ficas inconsciente durante 5 minutos.")
+        mudar_prestigio(heroi, "patrulha", -PRESTIGIO_FALHA)
+        partes.append(f"-{PRESTIGIO_FALHA} ⭐.")
+    else:
+        partes.append(escolher_texto(zona_id, "calmo"))
+    estado = patrulha_de(heroi)
+    estado.pop("_proximo", None)
+    estado.pop("_resultado", None)
+    estado.pop("_evento_em", None)
+    heroi["patrulha"] = estado
+    fechar_ocupacao(heroi)
+    nota = " ".join(partes)
+    heroi["notas"].append(com_stamina_gasta(nota, heroi, PATRULHA_STAMINA))
+    heroi["notas"] = heroi["notas"][-20:]
+
+
+def resgate_de(heroi):
+    estado = heroi.get("resgate")
+    if not isinstance(estado, dict):
+        estado = {}
+        heroi["resgate"] = estado
+    return estado
+
+
+def novo_incidente(agora=None):
+    if agora is None:
+        agora = time.time()
+    return {
+        "recon": 0.0,
+        "perigo": round(random.uniform(12.0, 36.0), 3),
+        "perigo_em": agora,
+        "detalhes": [],
+        "sondagens": 0,
+    }
+
+
+def sincronizar_resgate(heroi, agora=None):
+    if agora is None:
+        agora = time.time()
+    estado = resgate_de(heroi)
+    for cenario in CENARIOS_RESGATE:
+        marca = estado.get(cenario["id"])
+        if not isinstance(marca, dict):
+            estado[cenario["id"]] = novo_incidente(agora)
+            continue
+        perigo = float(marca.get("perigo") or 0)
+        em = float(marca.get("perigo_em") or agora)
+        perigo = min(100.0, perigo + max(0.0, agora - em) * PERIGO_POR_SEGUNDO)
+        detalhes = [texto for texto in (marca.get("detalhes") or []) if isinstance(texto, str)]
+        estado[cenario["id"]] = {
+            "recon": max(0.0, min(100.0, float(marca.get("recon") or 0))),
+            "perigo": round(perigo, 3),
+            "perigo_em": agora,
+            "detalhes": detalhes,
+            "sondagens": int(marca.get("sondagens") or 0),
+        }
+    heroi["resgate"] = estado
+    return estado
+
+
+def estado_perigo(perigo):
+    valor = float(perigo or 0)
+    if valor >= PERIGO_CRITICO:
+        return "critico", "Crítico"
+    if valor >= PERIGO_ESTAVEL:
+        return "agravar", "A agravar"
+    return "estavel", "Estável"
+
+
+def ganho_reconhecimento(heroi):
+    extra = min(RECON_INTEL_TETO, max(0.0, float(heroi.get("inteligencia") or 0) - ATRIBUTO_INICIAL) * RECON_INTEL_PASSO)
+    return RECON_BASE + extra
+
+
+def grupos_equipamento(cenario):
+    return tuple(tuple(grupo) for grupo in (cenario.get("equipamento") or ()))
+
+
+def tem_grupo_equipamento(heroi, grupo):
+    return any(tem_item(heroi, item_id) for item_id in grupo)
+
+
+def fracao_equipamento(heroi, cenario):
+    grupos = grupos_equipamento(cenario)
+    if not grupos:
+        return 1.0
+    certos = sum(1 for grupo in grupos if tem_grupo_equipamento(heroi, grupo))
+    return certos / float(len(grupos))
+
+
+def nomes_equipamento(grupo):
+    nomes = []
+    for item_id in grupo:
+        item = MERCADO_POR_ID.get(item_id)
+        if item:
+            nomes.append(item["nome"])
+    return " / ".join(nomes) if nomes else "equipamento"
+
+
+def equipamento_publico(heroi, cenario):
+    lista = []
+    for grupo in grupos_equipamento(cenario):
+        lista.append({
+            "nome": nomes_equipamento(grupo),
+            "tens": tem_grupo_equipamento(heroi, grupo),
+        })
+    return lista
+
+
+def partir_alvo_resgate(alvo):
+    partes = str(alvo or "").split("|")
+    cenario_id = partes[0]
+    acao = partes[1] if len(partes) > 1 else "sondar"
+    return cenario_id, acao
+
+
+def chance_sucesso_resgate(heroi, cenario, marca, apressada=False):
+    sucesso, _critico = chances_feito(heroi, "resgate")
+    recon = float(marca.get("recon") or 0)
+    perigo = float(marca.get("perigo") or 0)
+    detalhes = len(marca.get("detalhes") or [])
+    risco = int(cenario.get("risco") or 1)
+    valor = sucesso * 100.0
+    valor += recon * 0.18 + fracao_equipamento(heroi, cenario) * 12.0 + detalhes * 2.0
+    valor += min(5.0, xp_do_feito(heroi, "resgate") / 25.0)
+    valor -= (risco - 1) * 4.0
+    valor -= max(0.0, perigo - 40.0) * 0.14
+    if apressada:
+        valor -= 16.0 + max(0.0, 40.0 - recon) * 0.22
+    return max(8.0, min(95.0, valor))
+
+
+def chance_limpo_resgate(heroi, cenario, marca, apressada=False):
+    recon = float(marca.get("recon") or 0)
+    detalhes = len(marca.get("detalhes") or [])
+    risco = int(cenario.get("risco") or 1)
+    valor = 22.0 + recon * 0.46 + fracao_equipamento(heroi, cenario) * 20.0 + detalhes * 3.5
+    valor -= (risco - 1) * 4.0
+    if apressada:
+        valor -= 18.0
+    return max(8.0, min(92.0, valor))
+
+
+def escolher_texto_resgate(cenario, chave):
+    opcoes = cenario.get(chave)
+    if isinstance(opcoes, str):
+        return opcoes
+    if not opcoes:
+        return "O resgate acabou."
+    return random.choice(opcoes)
+
+
+def dar_premio_resgate(heroi, cenario):
+    premios = [item_id for item_id in (cenario.get("premios") or ()) if item_id in MERCADO_POR_ID]
+    if not premios:
+        return None
+    item_id = random.choice(premios)
+    item = MERCADO_POR_ID[item_id]
+    if item.get("tipo") == "unico" and tem_item(heroi, item_id):
+        return None
+    heroi["itens"].append(item_id)
+    return item
+
+
+def danificar_item_equipado(heroi):
+    normalizar_equipados(heroi)
+    candidatos = []
+    for entrada in list(heroi.get("equipados") or []):
+        item = MERCADO_POR_ID.get(entrada.get("id"))
+        if item and not item.get("ronda") and not item.get("premio"):
+            candidatos.append(entrada)
+    if not candidatos:
+        return None
+    entrada = random.choice(candidatos)
+    item = MERCADO_POR_ID.get(entrada["id"])
+    retirar_equipado(heroi, entrada)
+    if item and item["id"] in heroi["itens"]:
+        heroi["itens"].remove(item["id"])
+    return item
+
+
+def fechar_ocupacao(heroi):
+    heroi["ocupado_tipo"] = ""
+    heroi["ocupado_alvo"] = ""
+    heroi["ocupado_ate"] = 0
+    heroi["ocupado_total"] = 0
+    heroi["stamina_taxa"] = 0.0
+
+
+def revelar_detalhe(cenario, marca):
+    conhecidos = set(marca.get("detalhes") or [])
+    for texto in cenario.get("detalhes") or ():
+        if texto not in conhecidos:
+            marca["detalhes"] = list(marca.get("detalhes") or []) + [texto]
+            return texto
+    return ""
+
+
+def resolver_sondagem(heroi, agora=None):
+    if agora is None:
+        agora = time.time()
+    cenario_id, _acao = partir_alvo_resgate(heroi.get("ocupado_alvo"))
+    cenario = CENARIOS_RESGATE_POR_ID.get(cenario_id)
+    sincronizar_resgate(heroi, agora)
+    if cenario is None:
+        fechar_ocupacao(heroi)
+        return
+    estado = resgate_de(heroi)
+    marca = estado[cenario_id]
+    ganho = ganho_reconhecimento(heroi)
+    antes = float(marca.get("recon") or 0)
+    marca["recon"] = round(min(100.0, antes + ganho), 3)
+    marca["sondagens"] = int(marca.get("sondagens") or 0) + 1
+    partes = [f"Reconheceste {cenario['nome']}."]
+    partes.append(f"Reconhecimento {int(round(marca['recon']))}%.")
+    if random.random() < 0.72 or marca["recon"] >= 40:
+        detalhe = revelar_detalhe(cenario, marca)
+        if detalhe:
+            partes.append(detalhe)
+    estado[cenario_id] = marca
+    heroi["resgate"] = estado
+    fechar_ocupacao(heroi)
+    nota = " ".join(partes)
+    heroi["notas"].append(com_stamina_gasta(nota, heroi, SONDAGEM_STAMINA))
+    heroi["notas"] = heroi["notas"][-20:]
+
+
+def ferir_resgate(heroi, dano, recuperacao=0.0):
+    heroi["pv"] = round(max(0.0, float(heroi["pv"]) - float(dano)), 3)
+    caiu = False
+    if heroi["pv"] <= 0:
+        heroi["pv"] = 0
+        heroi["inconsciente_ate"] = time.time() + INCONSCIENTE_SEGUNDOS
+        caiu = True
+    elif recuperacao > 0:
+        heroi["inconsciente_ate"] = time.time() + float(recuperacao)
+        caiu = True
+    return caiu
+
+
+def resolver_resgate(heroi, agora=None):
+    if agora is None:
+        agora = time.time()
+    cenario_id, acao = partir_alvo_resgate(heroi.get("ocupado_alvo"))
+    cenario = CENARIOS_RESGATE_POR_ID.get(cenario_id)
+    sincronizar_resgate(heroi, agora)
+    if cenario is None:
+        fechar_ocupacao(heroi)
+        return
+    estado = resgate_de(heroi)
+    marca = dict(estado[cenario_id])
+    apressada = acao == "apressada"
+    recon = float(marca.get("recon") or 0)
+    perigo = float(marca.get("perigo") or 0)
+    equip = fracao_equipamento(heroi, cenario)
+    sucesso = random.random() * 100.0 < chance_sucesso_resgate(heroi, cenario, marca, apressada)
+    partes = []
+    if apressada:
+        partes.append(f"Entraste à pressa em {cenario['nome']}.")
+    else:
+        partes.append(f"Entraste em {cenario['nome']} para o resgate.")
+    if sucesso:
+        limpo = random.random() * 100.0 < chance_limpo_resgate(heroi, cenario, marca, apressada)
+        if limpo:
+            partes.append(escolher_texto_resgate(cenario, "limpo"))
+            baixo, alto = cenario["ouro_limpo"]
+            ouro = round(random.uniform(baixo, alto), 3)
+            definir_ouro(heroi, ouro_total(heroi) + ouro)
+            xp = 8.0 + float(cenario.get("risco") or 1) * 2.0
+            prestigio = PRESTIGIO_SUCESSO + (1 if apressada else 0)
+            if apressada:
+                xp += 6.0
+            partes.append(f"+{texto_numero(ouro)} 💰")
+            if random.random() < 0.38 + recon / 250.0:
+                premio = dar_premio_resgate(heroi, cenario)
+                if premio:
+                    partes.append(f"Recebeste {premio['compra']}.")
+            mudar_prestigio(heroi, "resgate", prestigio)
+            somar_xp_feito(heroi, "resgate", xp)
+            partes.append(f"+{texto_numero(xp)} XP.")
+            partes.append(f"+{prestigio} ⭐.")
+        else:
+            partes.append(escolher_texto_resgate(cenario, "parcial"))
+            xp = 4.0 + (3.0 if apressada else 0.0)
+            if random.random() < 0.55:
+                dano = round(random.uniform(1.0, 3.0), 3)
+                ferir_resgate(heroi, dano)
+                partes.append(f"-{texto_numero(dano)} ❤️.")
+            else:
+                gasto = round(random.uniform(3.0, 6.0), 3)
+                heroi["stamina"] = round(max(0.0, float(heroi["stamina"]) - gasto), 3)
+                partes.append(f"-{texto_numero(gasto)} ⚡.")
+            mudar_prestigio(heroi, "resgate", PRESTIGIO_SUCESSO)
+            somar_xp_feito(heroi, "resgate", xp)
+            partes.append(f"+{texto_numero(xp)} XP.")
+            partes.append(f"+{PRESTIGIO_SUCESSO} ⭐.")
+        estado[cenario_id] = novo_incidente(agora)
+    else:
+        falta_preparo = recon < 35.0 and not apressada and perigo < PERIGO_CRITICO and random.random() < 0.72
+        if falta_preparo:
+            partes.append(escolher_texto_resgate(cenario, "preparacao"))
+            partes.append("Gastaste o esforço sem ganhos.")
+            marca["recon"] = round(min(100.0, recon + 8.0), 3)
+            estado[cenario_id] = marca
+        else:
+            partes.append(escolher_texto_resgate(cenario, "grave"))
+            risco = int(cenario.get("risco") or 1)
+            dano = round(random.uniform(4.0, 7.0) + risco + (2.0 if apressada else 0.0), 3)
+            if equip < 1.0:
+                dano += 1.5
+            recuperacao = RECUPERACAO_RESGATE if random.random() < 0.55 else 0.0
+            caiu = ferir_resgate(heroi, dano, recuperacao)
+            partes.append(f"-{texto_numero(dano)} ❤️.")
+            if equip < 1.0 and random.random() < 0.45:
+                peca = danificar_item_equipado(heroi)
+                if peca:
+                    partes.append(f"{peca['nome']} ficou danificado.")
+            if caiu:
+                if heroi["pv"] <= 0:
+                    partes.append("Ficas inconsciente durante 5 minutos.")
+                else:
+                    partes.append("Precisas de um tempo de recuperação.")
+            mudar_prestigio(heroi, "resgate", -PRESTIGIO_FALHA)
+            somar_xp_feito(heroi, "resgate", 2.0)
+            partes.append("+2 XP.")
+            partes.append(f"-{PRESTIGIO_FALHA} ⭐.")
+            marca["recon"] = round(max(0.0, recon - 10.0), 3)
+            marca["perigo"] = round(min(100.0, perigo + 8.0), 3)
+            estado[cenario_id] = marca
+    heroi["resgate"] = estado
+    fechar_ocupacao(heroi)
+    nota = " ".join(partes)
+    heroi["notas"].append(com_stamina_gasta(nota, heroi, RESGATE_STAMINA))
+    heroi["notas"] = heroi["notas"][-20:]
+
+
+def resolver_ocupacao_resgate(heroi, agora=None):
+    _cenario_id, acao = partir_alvo_resgate(heroi.get("ocupado_alvo"))
+    if acao == "sondar":
+        resolver_sondagem(heroi, agora)
+    else:
+        resolver_resgate(heroi, agora)
+
+
+def cenarios_publicos(heroi, agora=None):
+    if agora is None:
+        agora = time.time()
+    estado = sincronizar_resgate(heroi, agora)
+    lista = []
+    for cenario in CENARIOS_RESGATE:
+        marca = estado[cenario["id"]]
+        perigo_id, perigo_nome = estado_perigo(marca.get("perigo"))
+        recon = int(round(float(marca.get("recon") or 0)))
+        lista.append({
+            "id": cenario["id"],
+            "nome": cenario["nome"],
+            "resumo": cenario["resumo"],
+            "risco": cenario["risco_nome"],
+            "recon": recon,
+            "perigo": perigo_nome,
+            "perigo_id": perigo_id,
+            "equipamento": equipamento_publico(heroi, cenario),
+            "detalhes": list(marca.get("detalhes") or []),
+            "pode_sondar": recon < 100,
+            "pode_apressar": perigo_id == "critico",
+            "sucesso": int(round(chance_sucesso_resgate(heroi, cenario, marca, False))),
+        })
+    return lista
+
+
 def estado_publico(heroi):
     if heroi is None:
         return None
     ocupado = bool(heroi["ocupado_tipo"])
     pv_max = pv_maximo(heroi["constituicao"])
+    agora = time.time()
+    sincronizar_mundo(heroi, agora)
+    clima_nome, periodo_nome = texto_clima_hora(heroi, agora)
     return {
         "nome": heroi["nome"],
         "pv": heroi["pv"],
@@ -1786,6 +3160,44 @@ def estado_publico(heroi):
             for treino in TREINOS
         ],
         "ouro": ouro_total(heroi),
+        "prestigio": int(heroi.get("prestigio") or 0),
+        "prestigio_meio": PRESTIGIO_MEIO,
+        "reputacao": reputacao_vila(heroi),
+        "clima": clima_nome,
+        "periodo": periodo_nome,
+        "feitos": feitos_publicos(heroi),
+        "patrulha": {
+            "stamina": PATRULHA_STAMINA,
+            "gasto": PATRULHA_GASTO,
+            "segundos": PATRULHA_SEGUNDOS,
+            "xp": xp_do_feito(heroi, "patrulha"),
+            "prestigio": prestigio_do_feito(heroi, "patrulha"),
+            "sucesso": int(round(chances_feito(heroi, "patrulha")[0] * 100)),
+            "critico": int(round(chances_feito(heroi, "patrulha")[1] * 100)),
+            "zonas": zonas_publicas(heroi, agora),
+            "lanterna": tem_item(heroi, "lanterna"),
+            "corda": tem_item(heroi, "corda"),
+            "botas": botas_de_couro(heroi),
+        },
+        "pode_patrulhar": (
+            not ocupado
+            and not heroi.get("luta")
+            and heroi["pv"] > 0
+            and not inconsciente(heroi)
+            and heroi["stamina"] >= PATRULHA_STAMINA
+        ),
+        "resgate": {
+            "sondagem_stamina": SONDAGEM_STAMINA,
+            "sondagem_segundos": SONDAGEM_SEGUNDOS,
+            "resgate_stamina": RESGATE_STAMINA,
+            "resgate_segundos": RESGATE_SEGUNDOS,
+            "recon_ganho": round(ganho_reconhecimento(heroi), 1),
+            "xp": xp_do_feito(heroi, "resgate"),
+            "prestigio": prestigio_do_feito(heroi, "resgate"),
+            "sucesso": int(round(chances_feito(heroi, "resgate")[0] * 100)),
+            "critico": int(round(chances_feito(heroi, "resgate")[1] * 100)),
+            "cenarios": cenarios_publicos(heroi, agora),
+        },
         "sitios": [
             {
                 "id": sitio["id"],
@@ -1827,8 +3239,11 @@ def estado_publico(heroi):
                 "ganhos": dict(item.get("ganhos") or {}),
                 "stamina": item["stamina"] if "stamina" in item else None,
                 "fome": item["fome"] if "fome" in item else None,
+                "pv": item["pv"] if "pv" in item else None,
+                "ronda": bool(item.get("ronda")),
             }
             for item in MERCADO
+            if not item.get("premio") and equipamento_ronda_desbloqueado(heroi, item)
         ],
         "inventario": inventario_publico(heroi),
         "atributos": [
@@ -1983,6 +3398,18 @@ def init_db():
         conn.execute("ALTER TABLE heroi ADD COLUMN fome REAL NOT NULL DEFAULT 100")
     if "fome_em" not in colunas:
         conn.execute("ALTER TABLE heroi ADD COLUMN fome_em REAL NOT NULL DEFAULT 0")
+    if "prestigio" not in colunas:
+        conn.execute("ALTER TABLE heroi ADD COLUMN prestigio INTEGER NOT NULL DEFAULT 0")
+    if "feitos_xp" not in colunas:
+        conn.execute("ALTER TABLE heroi ADD COLUMN feitos_xp TEXT NOT NULL DEFAULT '{}'")
+    if "patrulha" not in colunas:
+        conn.execute("ALTER TABLE heroi ADD COLUMN patrulha TEXT NOT NULL DEFAULT '{}'")
+    if "mundo" not in colunas:
+        conn.execute("ALTER TABLE heroi ADD COLUMN mundo TEXT NOT NULL DEFAULT '{}'")
+    if "resgate" not in colunas:
+        conn.execute("ALTER TABLE heroi ADD COLUMN resgate TEXT NOT NULL DEFAULT '{}'")
+    if "feitos_prestigio" not in colunas:
+        conn.execute("ALTER TABLE heroi ADD COLUMN feitos_prestigio TEXT NOT NULL DEFAULT '{}'")
     conn.commit()
     conn.close()
 
@@ -2010,6 +3437,17 @@ def ler_heroi(conn):
     heroi["oficios_xp"] = json.loads(bruto_xp) if isinstance(bruto_xp, str) else dict(bruto_xp)
     heroi["fome"] = float(heroi.get("fome") if heroi.get("fome") is not None else FOME_MAX)
     heroi["fome_em"] = float(heroi.get("fome_em") or 0)
+    heroi["prestigio"] = int(heroi.get("prestigio") or 0)
+    bruto_feitos = heroi.get("feitos_xp") or "{}"
+    heroi["feitos_xp"] = json.loads(bruto_feitos) if isinstance(bruto_feitos, str) else dict(bruto_feitos)
+    bruto_patrulha = heroi.get("patrulha") or "{}"
+    heroi["patrulha"] = json.loads(bruto_patrulha) if isinstance(bruto_patrulha, str) else dict(bruto_patrulha)
+    bruto_mundo = heroi.get("mundo") or "{}"
+    heroi["mundo"] = json.loads(bruto_mundo) if isinstance(bruto_mundo, str) else dict(bruto_mundo)
+    bruto_resgate = heroi.get("resgate") or "{}"
+    heroi["resgate"] = json.loads(bruto_resgate) if isinstance(bruto_resgate, str) else dict(bruto_resgate)
+    bruto_feitos_p = heroi.get("feitos_prestigio") or "{}"
+    heroi["feitos_prestigio"] = json.loads(bruto_feitos_p) if isinstance(bruto_feitos_p, str) else dict(bruto_feitos_p)
     return heroi
 
 
@@ -2022,7 +3460,8 @@ def gravar(conn, heroi):
             ocupado_alvo = ?, combate = ?, notas = ?, stamina = ?, stamina_em = ?,
             stamina_max = ?, stamina_taxa = ?, itens = ?, armadura = ?, ouro_frac = ?, pv_em = ?,
             equipados = ?, luta = ?, modelo = ?, inconsciente_ate = ?, stamina_inicio = ?,
-            oficios_xp = ?, fome = ?, fome_em = ?
+            oficios_xp = ?, fome = ?, fome_em = ?, prestigio = ?, feitos_xp = ?,
+            patrulha = ?, mundo = ?, resgate = ?, feitos_prestigio = ?
         WHERE id = 1
         """,
         (
@@ -2046,6 +3485,12 @@ def gravar(conn, heroi):
             json.dumps(heroi.get("oficios_xp") or {}, ensure_ascii=False),
             float(heroi.get("fome") if heroi.get("fome") is not None else FOME_MAX),
             float(heroi.get("fome_em") or 0),
+            int(heroi.get("prestigio") or 0),
+            json.dumps(heroi.get("feitos_xp") or {}, ensure_ascii=False),
+            json.dumps(heroi.get("patrulha") or {}, ensure_ascii=False),
+            json.dumps(heroi.get("mundo") or {}, ensure_ascii=False),
+            json.dumps(heroi.get("resgate") or {}, ensure_ascii=False),
+            json.dumps(heroi.get("feitos_prestigio") or {}, ensure_ascii=False),
         ),
     )
 
@@ -2114,12 +3559,22 @@ def carregar(conn):
     migrar_catalogo(heroi)
     migrar_consumiveis(heroi)
     agora = time.time()
+    sincronizar_mundo(heroi, agora)
+    sincronizar_patrulha(heroi, agora)
+    sincronizar_resgate(heroi, agora)
     if heroi["ocupado_tipo"] == "profissao":
         profissao = PROFISSOES_POR_ID.get(heroi["ocupado_alvo"])
         if profissao:
             heroi["stamina_taxa"] = -profissao["gasto"]
         else:
             fechar_profissao(heroi, agora, "Acabou o")
+    if heroi["ocupado_tipo"] == "patrulha":
+        if heroi.get("ocupado_alvo") == "cais":
+            heroi["ocupado_alvo"] = "porto"
+        heroi["stamina_taxa"] = 0.0
+        if not heroi.get("ocupado_total"):
+            heroi["ocupado_total"] = PATRULHA_SEGUNDOS
+            heroi["ocupado_ate"] = agora + PATRULHA_SEGUNDOS
     marcar_stamina_inicio(heroi, agora)
     sincronizar_corpo(heroi, agora)
     esgotou = heroi.pop("_esgotou_em", None)
@@ -2132,6 +3587,10 @@ def carregar(conn):
 
 
 def pode_comprar(heroi, item):
+    if item.get("premio"):
+        return False
+    if not equipamento_ronda_desbloqueado(heroi, item):
+        return False
     return ouro_total(heroi) >= item["preco"]
 
 
@@ -2161,6 +3620,10 @@ def vender_item(heroi, item):
 
 def comprar_item(heroi, item):
     """Gasta o ouro e guarda o item. Devolve uma mensagem de erro, ou vazio."""
+    if item.get("premio"):
+        return "Isso não está à venda."
+    if not equipamento_ronda_desbloqueado(heroi, item):
+        return "Ainda não desbloqueaste isso."
     if ouro_total(heroi) < item["preco"]:
         return "Não tens ouro que chegue."
     heroi["itens"].append(item["id"])
@@ -2170,12 +3633,14 @@ def comprar_item(heroi, item):
     return ""
 
 
-def texto_efeito_consumo(stamina, fome):
+def texto_efeito_consumo(stamina, fome, pv=0):
     partes = []
     if abs(stamina) >= 0.05:
         partes.append(("+" if stamina > 0 else "") + texto_numero(stamina) + " ⚡")
     if abs(fome) >= 0.05:
         partes.append(("+" if fome > 0 else "") + texto_numero(fome) + " 🍖")
+    if abs(pv) >= 0.05:
+        partes.append(("+" if pv > 0 else "") + texto_numero(pv) + " ❤️")
     return " ".join(partes)
 
 
@@ -2189,13 +3654,20 @@ def usar_item(heroi, item):
         return "Isso não se toma."
     ganho_stamina = float(item.get("stamina") or 0)
     ganho_fome = float(item.get("fome") or 0)
+    ganho_pv = float(item.get("pv") or 0)
     teto = float(heroi.get("stamina_max") or STAMINA_MAX)
+    teto_pv = float(pv_maximo(heroi["constituicao"]))
     stamina_cheia = float(heroi["stamina"]) >= teto - 0.05
     fome_cheia = float(heroi.get("fome") or 0) >= FOME_MAX - 0.05
-    if ganho_stamina > 0 and ganho_fome <= 0 and stamina_cheia:
+    pv_cheio = float(heroi["pv"]) >= teto_pv - 0.05
+    if ganho_stamina > 0 and ganho_fome <= 0 and ganho_pv <= 0 and stamina_cheia:
         return "Já tens a ⚡ cheia."
-    if ganho_fome > 0 and fome_cheia:
+    if ganho_fome > 0 and ganho_pv <= 0 and fome_cheia:
         return "Já tens a 🍖 cheia."
+    if ganho_pv > 0 and ganho_fome <= 0 and ganho_stamina <= 0 and pv_cheio:
+        return "Já tens o ❤️ cheio."
+    if ganho_fome > 0 and ganho_pv > 0 and fome_cheia and pv_cheio:
+        return "Já tens a 🍖 e o ❤️ cheios."
     antes = float(heroi["stamina"])
     heroi["stamina"] = min(teto, max(0.0, antes + ganho_stamina))
     mudanca_stamina = round(heroi["stamina"] - antes, 3)
@@ -2207,7 +3679,15 @@ def usar_item(heroi, item):
         heroi["fome"] = round(min(FOME_MAX, max(0.0, antes_fome + ganho_fome)), 3)
         heroi["fome_em"] = time.time()
         mudanca_fome = round(heroi["fome"] - antes_fome, 3)
-    efeito = texto_efeito_consumo(mudanca_stamina, mudanca_fome)
+    mudanca_pv = 0.0
+    if ganho_pv:
+        antes_pv = float(heroi["pv"])
+        heroi["pv"] = round(min(teto_pv, max(0.0, antes_pv + ganho_pv)), 3)
+        heroi["pv_em"] = time.time()
+        mudanca_pv = round(heroi["pv"] - antes_pv, 3)
+        if mudanca_pv > 0:
+            cobrar_recuperacao(heroi, mudanca_pv)
+    efeito = texto_efeito_consumo(mudanca_stamina, mudanca_fome, mudanca_pv)
     nota = f"Tomaste {item['compra']}."
     if efeito:
         nota = f"{nota} {efeito}."
@@ -2460,6 +3940,133 @@ def cancelar():
             nota = f"{nota} {descricao}."
         heroi["notas"].append(com_stamina_max(com_stamina_gasta(nota, heroi), heroi, parciais if treino else None))
         heroi["notas"] = heroi["notas"][-20:]
+        gravar(conn, heroi)
+        return responder(heroi)
+
+    return com_heroi(fazer)
+
+
+@app.post("/api/patrulha")
+def api_patrulha():
+    def fazer(conn, heroi):
+        if heroi is None:
+            return responder(None, "Ainda não há herói.", 400)
+        if heroi["ocupado_tipo"]:
+            return responder(heroi, "Já estás ocupado.", 400)
+        if heroi.get("luta"):
+            return responder(heroi, "Estás numa luta.", 400)
+        if inconsciente(heroi) or heroi["pv"] <= 0:
+            return responder(heroi, "Estás inconsciente. Não podes patrulhar.", 400)
+        if heroi["stamina"] < PATRULHA_STAMINA:
+            return responder(heroi, "Não tens ⚡ que chegue. Cada ronda gasta 5 ⚡.", 400)
+        dados = request.get_json(silent=True) or {}
+        zona = ZONAS_PATRULHA_POR_ID.get(dados.get("zona"))
+        if zona is None:
+            return responder(heroi, "Escolhe uma zona.", 400)
+        agora = time.time()
+        resultado = sortear_resultado_patrulha(heroi, zona["id"], agora)
+        heroi["stamina"] = round(float(heroi["stamina"]) - PATRULHA_STAMINA, 3)
+        heroi["stamina_em"] = agora
+        heroi["ocupado_tipo"] = "patrulha"
+        heroi["ocupado_alvo"] = zona["id"]
+        heroi["ocupado_total"] = PATRULHA_SEGUNDOS
+        heroi["ocupado_ate"] = agora + PATRULHA_SEGUNDOS
+        heroi["stamina_taxa"] = 0.0
+        estado = patrulha_de(heroi)
+        estado["_resultado"] = resultado or "calmo"
+        if resultado is None:
+            estado.pop("_evento_em", None)
+        else:
+            estado["_evento_em"] = agora + random.uniform(0.0, PATRULHA_SEGUNDOS)
+        heroi["patrulha"] = estado
+        gravar(conn, heroi)
+        return responder(heroi)
+
+    return com_heroi(fazer)
+
+
+@app.post("/api/parar-patrulha")
+def api_parar_patrulha():
+    def fazer(conn, heroi):
+        if heroi is None:
+            return responder(None, "Ainda não há herói.", 400)
+        if heroi["ocupado_tipo"] != "patrulha":
+            return responder(heroi, "Não estás a patrulhar.", 400)
+        abortar_patrulha(heroi, "Paraste a patrulha. Nada aconteceu.")
+        gravar(conn, heroi)
+        return responder(heroi)
+
+    return com_heroi(fazer)
+
+
+def motivo_bloqueio_resgate(heroi, custo, verbo):
+    if heroi["ocupado_tipo"]:
+        return "Já estás ocupado."
+    if heroi.get("luta"):
+        return "Estás numa luta."
+    if inconsciente(heroi) or heroi["pv"] <= 0:
+        return f"Estás inconsciente. Não podes {verbo}."
+    if heroi["stamina"] < custo:
+        return f"Não tens ⚡ que chegue. Isto gasta {texto_numero(custo)} ⚡."
+    return ""
+
+
+@app.post("/api/sondar")
+def api_sondar():
+    def fazer(conn, heroi):
+        if heroi is None:
+            return responder(None, "Ainda não há herói.", 400)
+        bloqueio = motivo_bloqueio_resgate(heroi, SONDAGEM_STAMINA, "reconhecer o terreno")
+        if bloqueio:
+            return responder(heroi, bloqueio, 400)
+        dados = request.get_json(silent=True) or {}
+        cenario = CENARIOS_RESGATE_POR_ID.get(dados.get("cenario"))
+        if cenario is None:
+            return responder(heroi, "Escolhe um cenário.", 400)
+        agora = time.time()
+        sincronizar_resgate(heroi, agora)
+        marca = resgate_de(heroi)[cenario["id"]]
+        if float(marca.get("recon") or 0) >= 100:
+            return responder(heroi, "Já conheces este terreno.", 400)
+        heroi["stamina"] = round(float(heroi["stamina"]) - SONDAGEM_STAMINA, 3)
+        heroi["stamina_em"] = agora
+        heroi["ocupado_tipo"] = "resgate"
+        heroi["ocupado_alvo"] = cenario["id"] + "|sondar"
+        heroi["ocupado_total"] = SONDAGEM_SEGUNDOS
+        heroi["ocupado_ate"] = agora + SONDAGEM_SEGUNDOS
+        heroi["stamina_taxa"] = 0.0
+        gravar(conn, heroi)
+        return responder(heroi)
+
+    return com_heroi(fazer)
+
+
+@app.post("/api/resgatar")
+def api_resgatar():
+    def fazer(conn, heroi):
+        if heroi is None:
+            return responder(None, "Ainda não há herói.", 400)
+        bloqueio = motivo_bloqueio_resgate(heroi, RESGATE_STAMINA, "resgatar")
+        if bloqueio:
+            return responder(heroi, bloqueio, 400)
+        dados = request.get_json(silent=True) or {}
+        cenario = CENARIOS_RESGATE_POR_ID.get(dados.get("cenario"))
+        if cenario is None:
+            return responder(heroi, "Escolhe um cenário.", 400)
+        agora = time.time()
+        sincronizar_resgate(heroi, agora)
+        marca = resgate_de(heroi)[cenario["id"]]
+        apressada = bool(dados.get("apressada"))
+        perigo_id, _nome = estado_perigo(marca.get("perigo"))
+        if apressada and perigo_id != "critico":
+            return responder(heroi, "A entrada apressada só faz sentido com o perigo crítico.", 400)
+        heroi["stamina"] = round(float(heroi["stamina"]) - RESGATE_STAMINA, 3)
+        heroi["stamina_em"] = agora
+        heroi["ocupado_tipo"] = "resgate"
+        heroi["ocupado_alvo"] = cenario["id"] + ("|apressada" if apressada else "|resgatar")
+        heroi["ocupado_total"] = RESGATE_SEGUNDOS
+        heroi["ocupado_ate"] = agora + RESGATE_SEGUNDOS
+        heroi["stamina_taxa"] = 0.0
         gravar(conn, heroi)
         return responder(heroi)
 

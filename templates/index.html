@@ -51,6 +51,16 @@
       max-width: 760px;
       margin: 0 auto;
       padding: 1.25rem 1.1rem 3rem;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .menu, button, input, .atributo, .grelha {
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .notas, .fim-treino, .efeito, .mundo-linha, .linha, .meta, .vazio, .atividade {
+      user-select: text;
+      -webkit-user-select: text;
     }
     .ouro {
       font-variant-numeric: tabular-nums;
@@ -89,6 +99,82 @@
     .barra.fome > span { background: #d4a24a; }
     .barra.xp > span { background: #7f9ed6; }
     .barra.espera > span { background: #e6b15a; }
+    .barra.zona {
+      display: flex;
+      flex-direction: row;
+    }
+    .barra.zona > span { border-radius: 0; }
+    .barra.zona > span.falha { background: #d4533c; }
+    .barra.zona > span.sucesso { background: #6fbf86; }
+    .barra.recon > span { background: #7f9ed6; }
+    .zona-ronda {
+      padding: 0.75rem 0;
+    }
+    .zona-ronda + .zona-ronda { border-top: 1px solid #2c261f; }
+    .zona-ronda .nome-treino { font-weight: 650; }
+    .zona-ronda .efeito {
+      margin-top: 0.1rem;
+      color: #a89880;
+      font-size: 0.72rem;
+      line-height: 1.3;
+    }
+    .zona-ronda .meta {
+      margin-top: 0.2rem;
+      color: #b3a48e;
+      font-size: 0.82rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .espera-patrulha {
+      margin: 0.7rem 0 0.2rem;
+    }
+    .cenario-resgate {
+      padding: 0.45rem 0;
+    }
+    .cenario-resgate + .cenario-resgate { border-top: 1px solid #2c261f; }
+    .cenario-resgate .nome-treino { font-weight: 650; }
+    .cenario-resgate .efeito {
+      margin-top: 0.1rem;
+      color: #a89880;
+      font-size: 0.72rem;
+      line-height: 1.3;
+    }
+    .cenario-resgate .meta {
+      margin-top: 0.12rem;
+      color: #b3a48e;
+      font-size: 0.78rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .cenario-resgate .perigo-critico { color: #e4584c; }
+    .cenario-resgate .perigo-agravar { color: #f0c14a; }
+    .popup .perigo-critico { color: #e4584c; }
+    .popup .perigo-agravar { color: #f0c14a; }
+    .popup .detalhe {
+      margin-top: 0.25rem;
+      color: #cbbba6;
+      font-size: 0.85rem;
+      line-height: 1.4;
+    }
+    .accoes-resgate {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.3rem;
+      margin-top: 0.35rem;
+    }
+    .accoes-resgate button {
+      flex: 1 1 6.2rem;
+      padding: 0.35rem 0.45rem;
+      font-size: 0.82rem;
+    }
+    .cenario-resgate .nome-treino.como-texto,
+    .zona-ronda .nome-treino.como-texto {
+      padding: 0;
+      font-weight: 650;
+    }
+    .mundo-linha {
+      margin: 0.15rem 0 0;
+      color: #cbbba6;
+      font-size: 0.9rem;
+    }
     .cartao {
       background: #1c1814;
       border: 1px solid #3a3228;
@@ -98,7 +184,7 @@
     }
     .atributos {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(12.5rem, 2.1fr) auto;
+      grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(12.5rem, 2.1fr) auto auto;
       gap: 0.6rem;
       margin-top: 0.9rem;
     }
@@ -141,6 +227,8 @@
       font-variant-numeric: tabular-nums;
     }
     .treino-linha .sec-titulo { margin: 0; }
+    .treino-linha .sec-titulo[role="button"] { cursor: pointer; }
+    .treino-linha .sec-titulo[role="button"]:hover { color: #e6b15a; }
     .grelha {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(6.6rem, 1fr));
@@ -643,6 +731,7 @@
           { id: "maos", nome: "Luvas" },
           { id: "arma", nome: "Arma 1" },
           { id: "escudo", nome: "Arma 2" },
+          { id: "ronda", nome: "Ronda" },
         ],
         abaItens: "equipamento",
         abasItens: [
@@ -660,12 +749,20 @@
         ],
         avisoTreino: "",
         avisoOficio: "",
+        avisoPatrulha: "",
+        avisoResgate: "",
+        feito: "",
+        ajudaResgate: false,
+        ajudaPatrulha: false,
+        ajudaZona: null,
+        cenarioAberto: "",
         abaMercado: "consumivel",
         abasMercado: [
           { id: "consumivel", nome: "Consumíveis", grupos: ["alimentacao"] },
           { id: "arma", nome: "Armas", grupos: ["arma"] },
           { id: "escudo", nome: "Escudos", grupos: ["escudo"] },
           { id: "armadura", nome: "Armadura", grupos: ["cabeca", "corpo", "tudo", "calcas", "pes", "maos"] },
+          { id: "ronda", nome: "Ronda", grupos: ["ronda"] },
         ],
         tiposConsumivel: [
           { id: "alimentacao", nome: "Alimentação" },
@@ -688,12 +785,13 @@
         explicacoes: {
           forca: { nome: "Força", simbolo: "💪", texto: "É o dano de cada golpe que acerta. Também conta para alguns ofícios." },
           destreza: { nome: "Agilidade", simbolo: "🏃", texto: "Decide se o golpe acerta e se consegues fugir. A hipótese de acerto é a tua agilidade a dividir pela soma das duas. Também conta para alguns ofícios." },
-          inteligencia: { nome: "Inteligência", simbolo: "🧠", texto: "Não entra nas lutas. Serve para os ofícios: quanto mais perto do recomendado, maior a eficiência." },
+          inteligencia: { nome: "Inteligência", simbolo: "🧠", texto: "Não entra nas lutas. Serve para os ofícios: quanto mais perto do recomendado, maior a eficiência. No reconhecimento de um resgate, cada sondagem rende mais." },
           armadura: { nome: "Armadura", simbolo: "🛡️", texto: "Anula dano até ao próprio valor. O que passar disso tira ❤️. Vem do equipamento." },
           hp: { nome: "HP", simbolo: "❤️", texto: "É a vida. O máximo é a tua constituição. Regenera sozinho, 1 ponto a cada 10 segundos. Abaixo de 25% de 🍖, recupera à velocidade da 🍖 + 1%. A 0 de 🍖, perde 1 por hora. Se chegares a 0, ficas inconsciente durante 5 minutos." },
-          stamina: { nome: "Stamina", simbolo: "⚡", texto: "Gasta-se a treinar, a trabalhar e em cada turno de luta. Recupera sozinha quando não estás a treinar nem a trabalhar. Abaixo de 25% de 🍖, recupera à velocidade da 🍖 + 1%. O máximo sobe com o cardio e com a pliometria." },
+          stamina: { nome: "Stamina", simbolo: "⚡", texto: "Gasta-se a treinar, a trabalhar, a patrulhar, a reconhecer, a resgatar e em cada turno de luta. Cada ronda de patrulha gasta 5 ⚡ e demora 5 segundos. Cada sondagem gasta 3 ⚡ e o resgate gasta 10 ⚡. Recupera sozinha quando não estás ocupado. Abaixo de 25% de 🍖, recupera à velocidade da 🍖 + 1%. O máximo sobe com o cardio e com a pliometria." },
           fome: { nome: "Fome", simbolo: "🍖", texto: "A 🍖 desce 100 por dia. Cada 10 de ❤️ ou ⚡ que recuperas gastam mais 1 de 🍖. Abaixo de 25%, o ❤️ e a ⚡ recuperam mais devagar: a velocidade é a 🍖 + 1%. A 0, perdes 1 ❤️ por hora. Comer sobe a 🍖." },
-          ouro: { nome: "Ouro", simbolo: "💰", texto: "Serve para comprar no mercado. Ganha-se nos ofícios quando o trabalho acaba, e a vender itens." },
+          ouro: { nome: "Ouro", simbolo: "💰", texto: "Serve para comprar no mercado. Ganha-se nos ofícios quando o trabalho acaba, nas patrulhas, nos resgates e a vender itens." },
+          prestigio: { nome: "Prestígio", simbolo: "⭐", texto: "Há um prestígio geral e um por cada feito. Um sucesso sobe 1 em ambos; uma falha crítica desce 1. O sucesso de um feito usa os dois: √(geral × feito), depois base + (1 − base) × (p / (p + 100)). Não desce abaixo de zero. Uma entrada apressada bem sucedida sobe 2." },
         },
         async init() {
           await this.atualizar();
@@ -707,9 +805,10 @@
           const acordou = h.pv <= 0 && this.pvAtual() > 0;
           if (!h.ocupado_tipo) {
             const libertou = h.luta && !h.pode_agir && this.podeAgir();
-            if (!acordou && !libertou) return;
+            if (!acordou && !libertou && !this.precisaMundo()) return;
           } else if (h.ocupado_tipo === "profissao") {
             if (this.staminaAtual() > 0) return;
+          } else if (h.ocupado_tipo === "patrulha") {
           } else {
             const semLimite = h.ocupado_tipo === "treino" && !h.ocupado_total;
             const semStamina = h.ocupado_tipo === "treino" && this.staminaAtual() <= 0;
@@ -718,8 +817,13 @@
             } else if (this.agora < h.ocupado_ate && !semStamina) return;
           }
           if (Date.now() - this.ultimoPedido < 800) return;
+          const sel = window.getSelection && window.getSelection();
+          if (sel && String(sel).length) return;
           this.ultimoPedido = Date.now();
           this.atualizar();
+        },
+        precisaMundo() {
+          return this.ecra === "feitos" && Date.now() - this.ultimoPedido > 2000;
         },
         aplicar(data) {
           const antes = this.heroi;
@@ -731,6 +835,8 @@
             if (!this.notaEhDeOficio(nota)) this.avisoTreino = nota;
           }
           this.registarFimOficio(antes, data.heroi);
+          this.registarFimPatrulha(antes, data.heroi);
+          this.registarFimResgate(antes, data.heroi);
           if (antes && antes.luta && data.heroi && !data.heroi.luta) {
             this.fimLuta = data.heroi.combate || [];
           }
@@ -754,6 +860,30 @@
           const mudou = heroi.ocupado_tipo !== "profissao" || heroi.ocupado_alvo !== antes.ocupado_alvo;
           if (mudou) this.mostrarFimOficio();
         },
+        notaEhDePatrulha(nota) {
+          const texto = String(nota || "");
+          return texto.indexOf("Patrulhaste") >= 0
+            || texto.indexOf("Paraste a patrulha") >= 0
+            || texto.indexOf("Acabou a stamina na patrulha") >= 0;
+        },
+        notaEhDeResgate(nota) {
+          const texto = String(nota || "");
+          return texto.indexOf("Reconheceste") >= 0
+            || texto.indexOf("Entraste em") >= 0
+            || texto.indexOf("Entraste à pressa") >= 0;
+        },
+        registarFimPatrulha(antes, heroi) {
+          if (!antes || antes.ocupado_tipo !== "patrulha" || !heroi) return;
+          if (heroi.ocupado_tipo === "patrulha") return;
+          const nota = this.textoNota(heroi.notas && heroi.notas[0]);
+          if (this.notaEhDePatrulha(nota)) this.avisoPatrulha = nota;
+        },
+        registarFimResgate(antes, heroi) {
+          if (!antes || antes.ocupado_tipo !== "resgate" || !heroi) return;
+          if (heroi.ocupado_tipo === "resgate") return;
+          const nota = this.textoNota(heroi.notas && heroi.notas[0]);
+          if (this.notaEhDeResgate(nota)) this.avisoResgate = nota;
+        },
         abrirNota(nota) {
           if (nota && typeof nota === "object" && nota.combate && nota.combate.length) this.logAberto = nota.combate;
         },
@@ -762,10 +892,19 @@
           this.sitio = "";
           this.avisoOficio = "";
         },
+        voltarFeito() {
+          this.feito = "";
+          this.ajudaResgate = false;
+          this.ajudaPatrulha = false;
+          this.ajudaZona = null;
+          this.cenarioAberto = "";
+        },
         irPara(ecra) {
           if (this.ecra !== ecra) {
             this.avisoTreino = "";
             this.avisoOficio = "";
+            this.avisoPatrulha = "";
+            this.avisoResgate = "";
           }
           this.ecra = ecra;
         },
@@ -878,7 +1017,10 @@
           const stamina = Number(item.stamina) || 0;
           const fome = Number(item.fome) || 0;
           if (stamina > 0 && fome <= 0 && this.staminaAtual() >= h.stamina_max - 0.05) return "Já tens a ⚡ cheia.";
-          if (fome > 0 && this.fomeAtual() >= h.fome_max - 0.05) return "Já tens a 🍖 cheia.";
+          const pv = Number(item.pv) || 0;
+          if (fome > 0 && pv <= 0 && this.fomeAtual() >= h.fome_max - 0.05) return "Já tens a 🍖 cheia.";
+          if (pv > 0 && fome <= 0 && stamina <= 0 && this.pvAtual() >= h.pv_max - 0.05) return "Já tens o ❤️ cheio.";
+          if (fome > 0 && pv > 0 && this.fomeAtual() >= h.fome_max - 0.05 && this.pvAtual() >= h.pv_max - 0.05) return "Já tens a 🍖 e o ❤️ cheios.";
           return "";
         },
         async usar(item) {
@@ -941,6 +1083,14 @@
         textoInteiro(n) {
           return String(Math.floor(Number(n)));
         },
+        textoConta(n) {
+          const x = Number(n);
+          if (!Number.isFinite(x)) return "0";
+          return String(Number(x.toFixed(6)));
+        },
+        contasZona() {
+          return (this.ajudaZona && this.ajudaZona.contas) || null;
+        },
         ouroAtual() {
           const h = this.heroi;
           if (!h) return 0;
@@ -963,6 +1113,8 @@
           if (!h) return "";
           if (this.inconsciente()) return "Estás inconsciente. Não podes trabalhar.";
           if (h.ocupado_tipo === "descanso") return "Estás a descansar. Não podes trabalhar.";
+          if (h.ocupado_tipo === "patrulha") return "Estás a patrulhar. Não podes trabalhar.";
+          if (h.ocupado_tipo === "resgate") return "Estás num resgate. Não podes trabalhar.";
           if (this.staminaAtual() <= 0) return "Não tens ⚡. Não podes trabalhar.";
           const lugar = this.lugarAtual();
           const oficio = lugar && (lugar.oficios || []).find((item) => item.id === id);
@@ -1054,8 +1206,9 @@
           return Object.prototype.hasOwnProperty.call(ganhos, chave) && Number(ganhos[chave]) < 0;
         },
         descricaoMercado(item) {
-          if (!item || item.tipo !== "unico") return "";
-          return (item.efeito || "").includes("duas mãos") ? "duas mãos" : "";
+          if (!item) return "";
+          if (item.tipo !== "unico") return item.pv ? item.efeito : "";
+          return (item.efeito || "").includes("duas mãos") ? "duas mãos" : (item.ronda ? item.efeito : "");
         },
         textoTens(item) {
           if (!item) return "—";
@@ -1092,6 +1245,8 @@
           if (h.luta) return "Estás a lutar contra " + h.luta.nome + ".";
           if (h.ocupado_tipo === "treino") return "Estás a treinar " + this.nomeTreino(h.ocupado_alvo) + ".";
           if (h.ocupado_tipo === "profissao") return "Estás a trabalhar como " + this.nomeOficioAtivo() + ".";
+          if (h.ocupado_tipo === "patrulha") return "Estás a patrulhar " + this.nomeZona(h.ocupado_alvo) + ".";
+          if (h.ocupado_tipo === "resgate") return this.textoOcupadoResgate();
           if (h.ocupado_tipo === "descanso") return "Estás a descansar.";
           if (this.inconsciente()) return "Estás inconsciente. Faltam " + this.textoEspera(this.faltaInconsciente()) + ".";
           return "Não estás a fazer nada.";
@@ -1129,6 +1284,7 @@
           const tetoPv = Number(h.pv_max) || 0;
           const tetoStamina = Number(h.stamina_max) || 0;
           const gastando = h.ocupado_tipo === "treino" || h.ocupado_tipo === "profissao";
+          const parado = h.ocupado_tipo === "resgate" || h.ocupado_tipo === "patrulha";
           const gasto = gastando ? Number(h.stamina_regen) || 0 : 0;
           const baseFome = 100 / (24 * 3600);
           for (let i = 0; i < 200000 && t < fim - 1e-6; i++) {
@@ -1138,6 +1294,7 @@
             if (fome <= 0 && pv > 0) pvTaxa -= 1 / 3600;
             let staminaTaxa = 0;
             if (gastando) staminaTaxa = stamina > 0 ? gasto : 0;
+            else if (parado) staminaTaxa = 0;
             else if (stamina < tetoStamina - 1e-9) staminaTaxa = (100 / 360) * fator;
             const fomeTaxa = fome <= 0 ? 0 : -(baseFome + (Math.max(0, pvTaxa) + Math.max(0, staminaTaxa)) * 0.1);
             let dt = fim - t;
@@ -1198,6 +1355,8 @@
           if (!h) return "";
           if (this.inconsciente()) return "Estás inconsciente. Não podes treinar.";
           if (h.ocupado_tipo === "descanso") return "Estás a descansar. Não podes treinar.";
+          if (h.ocupado_tipo === "patrulha") return "Estás a patrulhar. Não podes treinar.";
+          if (h.ocupado_tipo === "resgate") return "Estás num resgate. Não podes treinar.";
           if (h.ocupado_tipo === "treino") return "Estás a treinar " + this.nomeTreino(h.ocupado_alvo) + ". Não podes treinar outro.";
           if (this.staminaAtual() <= 0) return "Não tens ⚡. Não podes treinar.";
           return "";
@@ -1208,6 +1367,8 @@
           if (this.inconsciente() || this.pvAtual() <= 0) return "Estás inconsciente. Não podes lutar.";
           if (h.luta) return "Já estás numa luta.";
           if (h.ocupado_tipo === "descanso") return "Estás a descansar. Não podes lutar.";
+          if (h.ocupado_tipo === "patrulha") return "Estás a patrulhar. Não podes lutar.";
+          if (h.ocupado_tipo === "resgate") return "Estás num resgate. Não podes lutar.";
           return "";
         },
         motivoTurno() {
@@ -1305,6 +1466,142 @@
           if (this.pvAtual() <= 0) return false;
           return this.staminaAtual() >= (Number(h.turno_stamina) || 0);
         },
+        nomeZona(id) {
+          const zona = (((this.heroi && this.heroi.patrulha) || {}).zonas || []).find((item) => item.id === id);
+          return zona ? zona.nome : "a vila";
+        },
+        motivoPatrulha() {
+          const h = this.heroi;
+          if (!h) return "";
+          if (this.inconsciente() || this.pvAtual() <= 0) return "Estás inconsciente. Não podes patrulhar.";
+          if (h.luta) return "Estás numa luta. Não podes patrulhar.";
+          if (h.ocupado_tipo === "descanso") return "Estás a descansar. Não podes patrulhar.";
+          if (h.ocupado_tipo === "treino") return "Estás a treinar. Não podes patrulhar.";
+          if (h.ocupado_tipo === "profissao") return "Estás a trabalhar. Não podes patrulhar.";
+          if (h.ocupado_tipo === "patrulha") return "Já estás a patrulhar.";
+          if (h.ocupado_tipo === "resgate") return "Estás num resgate. Não podes patrulhar.";
+          if (this.staminaAtual() < 5) return "Não tens ⚡ que chegue. Cada ronda gasta 5 ⚡.";
+          return "";
+        },
+        async patrulhar(zona) {
+          const nome = zona && zona.nome ? zona.nome : "Patrulha";
+          const porque = this.motivoPatrulha();
+          if (porque) {
+            this.recusa = { nome, porque };
+            return;
+          }
+          await this.accao("/api/patrulha", { zona: zona.id });
+          await this.recusarSeErro(nome);
+        },
+        async pararPatrulha() {
+          if (!this.heroi || this.heroi.ocupado_tipo !== "patrulha") return;
+          await this.accao("/api/parar-patrulha");
+        },
+        textoEquipamentoRonda() {
+          const p = (this.heroi && this.heroi.patrulha) || {};
+          const partes = [];
+          if (p.lanterna) partes.push("Lanterna");
+          if (p.corda) partes.push("Corda");
+          if (p.botas) partes.push("Botas de couro");
+          return partes.length ? ("Equipamento de ronda: " + partes.join(", ") + ".") : "";
+        },
+        emPatrulha(id) {
+          const h = this.heroi;
+          return !!h && h.ocupado_tipo === "patrulha" && h.ocupado_alvo === id;
+        },
+        feitoAtivo(id) {
+          const h = this.heroi;
+          if (!h) return false;
+          if (id === "patrulha") return h.ocupado_tipo === "patrulha";
+          if (id === "resgate") return h.ocupado_tipo === "resgate";
+          return false;
+        },
+        nomeCenario(id) {
+          const chave = String(id || "").split("|")[0];
+          const cenario = (((this.heroi && this.heroi.resgate) || {}).cenarios || []).find((item) => item.id === chave);
+          return cenario ? cenario.nome : "o cenário";
+        },
+        acaoResgate(id) {
+          const partes = String(id || "").split("|");
+          return partes[1] || "sondar";
+        },
+        textoOcupadoResgate() {
+          const h = this.heroi;
+          if (!h) return "";
+          const nome = this.nomeCenario(h.ocupado_alvo);
+          const acao = this.acaoResgate(h.ocupado_alvo);
+          if (acao === "sondar") return "Estás a reconhecer " + nome + ".";
+          if (acao === "apressada") return "Estás a entrar à pressa em " + nome + ".";
+          return "Estás a resgatar em " + nome + ".";
+        },
+        textoEsperaResgate() {
+          const h = this.heroi;
+          if (!h) return "";
+          const nome = this.nomeCenario(h.ocupado_alvo);
+          const acao = this.acaoResgate(h.ocupado_alvo);
+          if (acao === "sondar") return "A reconhecer " + nome;
+          if (acao === "apressada") return "A entrar à pressa em " + nome;
+          return "A resgatar em " + nome;
+        },
+        motivoResgate(custo, verbo) {
+          const h = this.heroi;
+          if (!h) return "";
+          if (this.inconsciente() || this.pvAtual() <= 0) return "Estás inconsciente. Não podes " + verbo + ".";
+          if (h.luta) return "Estás numa luta. Não podes " + verbo + ".";
+          if (h.ocupado_tipo === "descanso") return "Estás a descansar. Não podes " + verbo + ".";
+          if (h.ocupado_tipo === "treino") return "Estás a treinar. Não podes " + verbo + ".";
+          if (h.ocupado_tipo === "profissao") return "Estás a trabalhar. Não podes " + verbo + ".";
+          if (h.ocupado_tipo === "patrulha") return "Estás a patrulhar. Não podes " + verbo + ".";
+          if (h.ocupado_tipo === "resgate") return "Já estás num resgate.";
+          if (this.staminaAtual() < custo) return "Não tens ⚡ que chegue. Isto gasta " + this.textoNumero(custo) + " ⚡.";
+          return "";
+        },
+        async sondar(cenario) {
+          const nome = cenario && cenario.nome ? cenario.nome : "Reconhecimento";
+          const custo = Number((this.heroi && this.heroi.resgate && this.heroi.resgate.sondagem_stamina) || 3);
+          const porque = this.motivoResgate(custo, "reconhecer o terreno");
+          if (porque) {
+            this.recusa = { nome, porque };
+            return;
+          }
+          this.avisoResgate = "";
+          await this.accao("/api/sondar", { cenario: cenario.id });
+          await this.recusarSeErro(nome);
+        },
+        async resgatar(cenario, apressada) {
+          const nome = cenario && cenario.nome ? cenario.nome : "Resgate";
+          const custo = Number((this.heroi && this.heroi.resgate && this.heroi.resgate.resgate_stamina) || 10);
+          const porque = this.motivoResgate(custo, apressada ? "entrar à pressa" : "resgatar");
+          if (porque) {
+            this.recusa = { nome, porque };
+            return;
+          }
+          this.avisoResgate = "";
+          await this.accao("/api/resgatar", { cenario: cenario.id, apressada: !!apressada });
+          await this.recusarSeErro(nome);
+        },
+        emResgate(id) {
+          const h = this.heroi;
+          return !!h && h.ocupado_tipo === "resgate" && String(h.ocupado_alvo || "").split("|")[0] === id;
+        },
+        classePerigo(cenario) {
+          if (!cenario) return "";
+          if (cenario.perigo_id === "critico") return "perigo-critico";
+          if (cenario.perigo_id === "agravar") return "perigo-agravar";
+          return "";
+        },
+        textoEquipamentoCenario(cenario) {
+          return ((cenario && cenario.equipamento) || []).map((item) => item.nome + (item.tens ? " ✓" : " ✗")).join(" · ");
+        },
+        cenarioAbertoDados() {
+          const id = this.cenarioAberto;
+          if (!id) return null;
+          return (((this.heroi && this.heroi.resgate) || {}).cenarios || []).find((item) => item.id === id) || null;
+        },
+        abrirCenario(cenario) {
+          if (!cenario) return;
+          this.cenarioAberto = cenario.id;
+        },
       };
     }
   </script>
@@ -1316,6 +1613,7 @@
       <button type="button" :class="ecra === 'treinos' ? 'ativo' : ''" @click="irPara('treinos')">Treinos</button>
       <button type="button" :class="ecra === 'lutas' ? 'ativo' : ''" @click="irPara('lutas')">Lutas</button>
       <button type="button" :class="ecra === 'profissoes' ? 'ativo' : ''" @click="voltarSitio(); irPara('profissoes')">Profissões</button>
+      <button type="button" :class="ecra === 'feitos' ? 'ativo' : ''" @click="voltarFeito(); irPara('feitos')">Feitos</button>
       <button type="button" :class="ecra === 'itens' ? 'ativo' : ''" @click="irPara('itens')">Itens</button>
       <button type="button" :class="ecra === 'mercado' ? 'ativo' : ''" @click="irPara('mercado')">Mercado</button>
     </nav>
@@ -1338,7 +1636,6 @@
             </div>
             <div class="barra espera"><span :style="'width:' + pctEspera() + '%'"></span></div>
           </div>
-
           <div class="atributos">
             <template x-for="atributo in heroi.atributos" :key="atributo.id">
               <div class="atributo" role="button" tabindex="0" @click="statAberto = atributo.id" @keydown.enter.prevent="statAberto = atributo.id">
@@ -1360,6 +1657,7 @@
               </div>
             </div>
             <div class="atributo ouro" role="button" tabindex="0" @click="statAberto = 'ouro'" @keydown.enter.prevent="statAberto = 'ouro'" x-effect="porTexto($el, textoInteiro(ouroAtual()) + ' 💰')"></div>
+            <div class="atributo ouro" role="button" tabindex="0" @click="statAberto = 'prestigio'" @keydown.enter.prevent="statAberto = 'prestigio'" x-effect="porTexto($el, textoInteiro(heroi.prestigio) + ' ⭐')"></div>
           </div>
 
           <p class="aviso" x-show="inconsciente()" x-effect="porTexto($el, 'Estás inconsciente. Faltam ' + textoEspera(faltaInconsciente()) + '. O HP regenera sozinho.')"></p>
@@ -1372,6 +1670,7 @@
               <p class="atividade" x-text="textoAtividade()"></p>
               <button type="button" x-show="heroi.ocupado_tipo === 'treino'" @click="cancelar()">Cancelar</button>
               <button type="button" x-show="heroi.ocupado_tipo === 'profissao'" @click="pararOficio()">Cancelar</button>
+              <button type="button" x-show="heroi.ocupado_tipo === 'patrulha'" @click="pararPatrulha()">Cancelar</button>
             </div>
           </section>
           <section class="cartao">
@@ -1448,6 +1747,139 @@
               <p class="linha" :class="linha.tipo" x-text="linha.texto"></p>
             </template>
           </section>
+          </div>
+
+          <div x-show="ecra === 'feitos'">
+          <section class="cartao" x-show="!feito">
+            <h2 class="sec-titulo">Feitos</h2>
+            <p class="mundo-linha" x-text="(heroi.periodo || '') + ' · ' + (heroi.clima || '')"></p>
+            <div class="grelha">
+              <template x-for="item in heroi.feitos || []" :key="item.id">
+                <button type="button" class="quadrado" :class="feitoAtivo(item.id) && 'ativo'" @click="feito = item.id">
+                  <span x-text="item.nome"></span>
+                  <span class="oficio" x-text="item.id === 'patrulha' ? (textoInteiro(item.prestigio || 0) + ' ⭐') : (textoInteiro(item.prestigio || 0) + ' ⭐ · sucesso ' + textoInteiro(item.sucesso || 0) + '%')"></span>
+                </button>
+              </template>
+            </div>
+          </section>
+          <section class="cartao" x-show="feito === 'patrulha'">
+            <div class="treino-linha">
+              <h2 class="sec-titulo" role="button" tabindex="0" @click="ajudaPatrulha = true" @keydown.enter.prevent="ajudaPatrulha = true" x-text="'Patrulha (' + textoInteiro((heroi.patrulha && heroi.patrulha.prestigio) || 0) + ' ⭐)'"></h2>
+              <button type="button" @click="voltarFeito()">Voltar</button>
+            </div>
+            <p class="mundo-linha" x-text="(heroi.periodo || '') + ' · ' + (heroi.clima || '')"></p>
+            <p class="mundo-linha" x-show="heroi.patrulha && (heroi.patrulha.lanterna || heroi.patrulha.corda || heroi.patrulha.botas)" x-text="textoEquipamentoRonda()"></p>
+            <p class="fim-treino" x-show="avisoPatrulha" x-text="avisoPatrulha"></p>
+            <div class="espera-patrulha" x-show="heroi.ocupado_tipo === 'patrulha'">
+              <div class="barra-legenda">
+                <span x-text="'A patrulhar ' + nomeZona(heroi.ocupado_alvo)"></span>
+                <span x-effect="porTexto($el, textoTempo(falta()))"></span>
+              </div>
+              <div class="barra espera"><span :style="'width:' + pctEspera() + '%'"></span></div>
+            </div>
+            <template x-for="zona in (heroi.patrulha && heroi.patrulha.zonas) || []" :key="zona.id">
+              <div class="zona-ronda">
+                <div class="treino-linha">
+                  <div>
+                    <button type="button" class="nome-treino como-texto" @click="ajudaZona = zona" x-text="zona.nome"></button>
+                    <div class="meta" x-text="zona.sucesso + '% sucesso · ' + zona.falha + '% falha · máx ' + textoNumero(zona.ouro) + ' 💰'"></div>
+                    <div class="barra zona">
+                      <span class="falha" :style="'width:' + zona.falha + '%'"></span>
+                      <span class="sucesso" :style="'width:' + zona.sucesso + '%'"></span>
+                    </div>
+                  </div>
+                  <button type="button" x-show="!emPatrulha(zona.id)" @click="patrulhar(zona)" :disabled="heroi.ocupado_tipo === 'patrulha'">Patrulhar</button>
+                  <button type="button" x-show="emPatrulha(zona.id)" @click="pararPatrulha()">Cancelar</button>
+                </div>
+              </div>
+            </template>
+          </section>
+          <section class="cartao" x-show="feito === 'resgate'">
+            <div class="treino-linha">
+              <h2 class="sec-titulo" role="button" tabindex="0" @click="ajudaResgate = true" @keydown.enter.prevent="ajudaResgate = true">Incursões de Resgate</h2>
+              <button type="button" @click="voltarFeito()">Voltar</button>
+            </div>
+            <p class="mundo-linha" x-text="'Resgate ' + textoInteiro((heroi.resgate && heroi.resgate.prestigio) || 0) + ' ⭐ · sucesso ' + textoInteiro((heroi.resgate && heroi.resgate.sucesso) || 0) + '%'"></p>
+            <p class="fim-treino" x-show="avisoResgate" x-text="avisoResgate"></p>
+            <div class="espera-patrulha" x-show="heroi.ocupado_tipo === 'resgate'">
+              <div class="barra-legenda">
+                <span x-text="textoEsperaResgate()"></span>
+                <span x-effect="porTexto($el, textoTempo(falta()))"></span>
+              </div>
+              <div class="barra espera"><span :style="'width:' + pctEspera() + '%'"></span></div>
+            </div>
+            <template x-for="cenario in (heroi.resgate && heroi.resgate.cenarios) || []" :key="cenario.id">
+              <div class="cenario-resgate">
+                <button type="button" class="nome-treino como-texto" @click="abrirCenario(cenario)" x-text="cenario.nome"></button>
+                <div class="meta" :class="classePerigo(cenario)" x-text="cenario.recon + '% · ' + cenario.perigo + ' · ' + cenario.sucesso + '%'"></div>
+                <div class="barra recon"><span :style="'width:' + cenario.recon + '%'"></span></div>
+                <div class="accoes-resgate">
+                  <button type="button" @click="sondar(cenario)" :disabled="heroi.ocupado_tipo === 'resgate' || !cenario.pode_sondar" x-text="emResgate(cenario.id) && acaoResgate(heroi.ocupado_alvo) === 'sondar' ? 'A reconhecer' : 'Reconhecer · 3 ⚡'"></button>
+                  <button type="button" @click="resgatar(cenario, false)" :disabled="heroi.ocupado_tipo === 'resgate'" x-text="emResgate(cenario.id) && acaoResgate(heroi.ocupado_alvo) !== 'sondar' ? 'A resgatar' : 'Resgatar · 10 ⚡'"></button>
+                  <button type="button" x-show="cenario.pode_apressar" @click="resgatar(cenario, true)" :disabled="heroi.ocupado_tipo === 'resgate'">Entrada Apressada</button>
+                </div>
+              </div>
+            </template>
+          </section>
+          <template x-if="cenarioAbertoDados()">
+          <div class="popup-fundo" style="display: flex" @click.self="cenarioAberto = ''" @keydown.escape.window="cenarioAberto = ''">
+            <div class="popup" role="dialog" aria-modal="true">
+              <div class="treino-linha">
+                <h2 class="sec-titulo" x-text="cenarioAbertoDados().nome"></h2>
+                <button type="button" @click="cenarioAberto = ''">Fechar</button>
+              </div>
+              <p class="explica" x-text="cenarioAbertoDados().resumo"></p>
+              <p class="custo" x-text="'Risco ' + cenarioAbertoDados().risco + ' · Sucesso ' + cenarioAbertoDados().sucesso + '%'"></p>
+              <p class="custo" x-text="'Equipamento: ' + textoEquipamentoCenario(cenarioAbertoDados())"></p>
+              <template x-for="(detalhe, i) in cenarioAbertoDados().detalhes" :key="i">
+                <div class="detalhe" x-text="detalhe"></div>
+              </template>
+            </div>
+          </div>
+          </template>
+          <template x-if="contasZona()">
+          <div class="popup-fundo" style="display: flex" @click.self="ajudaZona = null" @keydown.escape.window="ajudaZona = null">
+            <div class="popup" role="dialog" aria-modal="true">
+              <div class="treino-linha">
+                <h2 class="sec-titulo" x-text="ajudaZona.nome"></h2>
+                <button type="button" @click="ajudaZona = null">Fechar</button>
+              </div>
+              <p class="explica" x-text="'Acontecimento ' + textoConta(contasZona().base_sucesso) + ' · risco ' + textoConta(contasZona().risco)"></p>
+              <template x-for="(parte, i) in contasZona().partes || []" :key="i">
+                <p class="explica" x-text="'Bónus ' + parte.nome + ' ' + (parte.valor > 0 ? '+' : '') + textoConta(parte.valor)"></p>
+              </template>
+              <p class="explica" x-text="'Queda ' + textoConta(contasZona().queda)"></p>
+              <p class="explica" x-text="'Movimento (' + textoConta(contasZona().base_sucesso) + ' + bónus ' + textoConta(contasZona().bonus) + ') × queda ' + textoConta(contasZona().queda) + ' = ' + textoConta(contasZona().movimento)"></p>
+              <p class="explica" x-text="'Peso √(' + contasZona().geral + ' × ' + contasZona().feito + ') = ' + textoConta(contasZona().peso)"></p>
+              <p class="explica" x-text="'Acontecimento 1 − (1 − (' + textoConta(contasZona().base_sucesso) + ' + bónus) × queda) × 100 / (' + textoConta(contasZona().peso) + ' + 100) = ' + textoConta(contasZona().evento)"></p>
+              <p class="explica" x-text="'Falha ' + textoConta(contasZona().evento) + ' × ' + textoConta(contasZona().risco) + ' × 100 / (' + textoConta(contasZona().peso) + ' + 100) = ' + textoConta(contasZona().falha)"></p>
+              <p class="explica" x-text="'Sucesso ' + textoConta(contasZona().evento) + ' − falha = ' + textoConta(contasZona().sucesso)"></p>
+            </div>
+          </div>
+          </template>
+          <template x-if="ajudaPatrulha">
+          <div class="popup-fundo" style="display: flex" @click.self="ajudaPatrulha = false" @keydown.escape.window="ajudaPatrulha = false">
+            <div class="popup" role="dialog" aria-modal="true">
+              <div class="treino-linha">
+                <h2 class="sec-titulo">Patrulha</h2>
+                <button type="button" @click="ajudaPatrulha = false">Fechar</button>
+              </div>
+              <p class="explica">Cada ronda gasta 5 ⚡ e demora 5 segundos.</p>
+              <p class="explica">A barra é o movimento de sucesso: tabela + clima/hora − rondas anteriores. O prestígio sobe o sucesso e desce a falha. Clicas em Patrulhar, esperas 5 segundos, e a ronda resolve-se. Cancelar não tem efeito de prestígio.</p>
+            </div>
+          </div>
+          </template>
+          <template x-if="ajudaResgate">
+          <div class="popup-fundo" style="display: flex" @click.self="ajudaResgate = false" @keydown.escape.window="ajudaResgate = false">
+            <div class="popup" role="dialog" aria-modal="true">
+              <div class="treino-linha">
+                <h2 class="sec-titulo">Incursões de Resgate</h2>
+                <button type="button" @click="ajudaResgate = false">Fechar</button>
+              </div>
+              <p class="explica">Escolhe um cenário, gasta 3 ⚡ a reconhecer o terreno e só depois entra no salvamento, que gasta 10 ⚡. A 🧠 Inteligência aumenta o que cada sondagem revela. O perigo sobe se demorares. Com o cenário Crítico podes fazer uma entrada apressada: rende mais XP e prestígio, mas o risco de ferimento dispara. A Tocha, o Pano húmido e o Pé-de-cabra estão no mercado, no separador Ronda.</p>
+            </div>
+          </div>
+          </template>
           </div>
 
           <div x-show="ecra === 'profissoes'">
@@ -1610,6 +2042,7 @@
                 <button type="button" role="tab" :class="abaMercado === aba.id ? 'ativo' : ''" :aria-selected="abaMercado === aba.id" @click="abaMercado = aba.id" x-text="aba.nome"></button>
               </template>
             </div>
+            <p class="vazio" x-show="abaMercado === 'ronda' && !linhasMercado().length">Ainda não desbloqueaste equipamento de ronda. A Lanterna abre aos 10 ⭐ de Patrulha; a Corda aos 15. A Tocha, o Pano húmido e o Pé-de-cabra servem para os resgates.</p>
             <div class="mercado-tabela">
             <table class="tabela-mercado">
               <thead>
